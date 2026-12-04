@@ -93,6 +93,7 @@ The failure history (`v1.0`–`v1.3`) and the runtime fixes it triggered are in
 | `docs/PILOT_CASES.md` | 6 Cloud-OpsBench cases + 2 fixtures + ground truth |
 | `docs/RUNTIME_SLICES.md` | vertical slice plan for loop/context/memory/guardrails |
 | `docs/EVALUATION_PLAN.md` | 24-run design, metrics, report schema, manifest |
+| `docs/EVALUATION_V2_DESIGN.md` | **design draft, awaiting review**: hard set, metrics v2, A/B/C ablations |
 | `docs/DELIVERY.md` | delivery checklist and known gaps |
 | `docs/PROGRESS.md` | completed / not completed with test evidence |
 

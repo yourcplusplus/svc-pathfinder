@@ -43,7 +43,10 @@ polish (P1/P2 below) is **not** complete; optional Phases 5–6 are not counted.
 
 ## Immediate next steps
 
-1. P1 runtime closeout:
+0. **Review `docs/EVALUATION_V2_DESIGN.md` first.** No Runtime changes and no
+   new runs until the Hard Set, metrics, and A/B/C design are approved.
+   After approval: V2-0 scan → freeze Hard Set → Grader V2 → experiment A (48 runs).
+1. P1 runtime closeout (also a prerequisite for experiment B):
    - large tool output → artifact file + `artifact_ref`;
    - full cross-specialist handoff (target_port is already propagated; the rest of
      the `HandoffPacket` is not yet passed from one specialist to the next);
