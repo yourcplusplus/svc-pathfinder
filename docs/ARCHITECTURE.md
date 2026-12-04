@@ -37,7 +37,7 @@ flowchart LR
 | Guardrails | `runtime/guardrails.py` | capability allowlist, namespace, read-only, schema, budget, timeout, retry, duplicate call | done |
 | Context | `runtime/context.py` | layered assembly, token budget, truncation, deterministic compaction | partial |
 | Memory | `runtime/memory.py` | Working / Session / Knowledge | partial |
-| Tools | `tools/*` | 17 read-only diagnostic tools | done |
+| Tools | `tools/*` | 18 read-only diagnostic tools | done |
 | Adapters | `tools/backends/*` | Fixture object graph; Cloud-OpsBench snapshot | done (snapshot limitations) |
 | Specialists | `specialists/*` | Service / Backend / DNS; Single-Agent baseline | done |
 | Orchestrator | `orchestrator/*` | route, aggregate, verify, report | done (rule-based routing) |
@@ -132,6 +132,11 @@ flowchart LR
 | Working | objective, hypotheses, evidence ids, todo, budget | one specialist run | overwrite |
 | Session | append-only TraceEvent + EvidenceStore | one incident | append only |
 | Knowledge | ReflectRAG / runbooks | cross incident | read-only (Phase 5) |
+
+Cross-agent context: `SpecialistTask` carries the target Service and `target_port`
+(populated from the Service spec), so the DNS agent does not guess a port. The
+full `HandoffPacket` is not yet propagated from one specialist to the next; that
+is a P1 gap tracked in `ROADMAP.md`.
 
 Context compression today:
 

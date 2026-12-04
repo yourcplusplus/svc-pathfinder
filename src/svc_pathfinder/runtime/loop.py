@@ -223,7 +223,9 @@ class AgentLoop:
                                 "content": (
                                     "Your previous response was not valid JSON for the required "
                                     "schema. Return ONLY one JSON object with keys status, findings, "
-                                    "open_questions, contradictions. No prose, no markdown fences."
+                                    "open_questions, contradictions. No prose, no markdown fences. "
+                                    "Every finding MUST include hypothesis, confidence, explanation, "
+                                    "and a non-empty evidence_ids array using ids returned by tools."
                                 ),
                             }
                         )

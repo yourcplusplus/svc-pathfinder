@@ -110,3 +110,37 @@ def test_partial_specialist_caps_at_probable():
     verdict = verify([_result(finding, evidence, status=AgentStatus.PARTIAL)])
     assert verdict.status.value == "PROBABLE"
     assert verdict.partial is True
+
+
+def test_non_owner_partial_does_not_downgrade():
+    evidence = [
+        Evidence(
+            id="ev-1",
+            kind=EvidenceKind.ENDPOINT_STATE,
+            source="svc_list_endpoints",
+            resource=ResourceRef(kind="Endpoints", namespace="shop", name="payments"),
+            trust_level=TrustLevel.AUTHORITATIVE,
+            summary="1 ready address",
+        ),
+        Evidence(
+            id="ev-2",
+            kind=EvidenceKind.POD_STATE,
+            source="wl_get_pod",
+            resource=ResourceRef(kind="Pod", namespace="shop", name="payments-1"),
+            trust_level=TrustLevel.AUTHORITATIVE,
+            summary="ready=False",
+        ),
+    ]
+    finding = _finding(["ev-1", "ev-2"])
+    owner = _result(finding, evidence)
+    other = SpecialistResult(
+        agent="dns_network",
+        status=AgentStatus.PARTIAL,
+        findings=[],
+        evidence=[],
+        handoff=_handoff(),
+        error="MODEL_OUTPUT_INVALID",
+    )
+    verdict = verify([owner, other])
+    assert verdict.status.value == "CONFIRMED"
+    assert verdict.partial is True

@@ -243,6 +243,7 @@ tests/test_specialists.py::TestBackendWorkload
 | `net_dns_lookup` | `namespace, from_pod, host` | resolved IPs / NXDOMAIN / SERVFAIL / timeout | `dns` |
 | `net_get_dns_config` | `namespace, pod_or_deployment` | `dnsPolicy`、`dnsConfig.nameservers/searches/options` | `pod_state` |
 | `net_get_dns_logs` | `namespace, query_name, since_seconds` | CoreDNS / 应用解析错误日志窗口 | `log` |
+| `net_assess_dns` | `namespace, workload, host, port` | 确定性组合 dnsConfig + TCP + 日志：`DNS_MISCONFIGURED / DNS_SUSPECT / DNS_UNLIKELY / NO_DNS_FAULT` | `dns` |
 | `net_check_tcp` | `namespace, from_pod, host, port` | connected / refused / timeout + latency | `connectivity` |
 | `net_get_network_policies` | `namespace, pod_selector` | 选择该 Pod 的 policies（ingress/egress rules） | `network_policy` |
 | `svc_get_service_dependencies` | `namespace, service` | 依赖边（共享只读） | `topology` |
@@ -291,6 +292,7 @@ src/svc_pathfinder/specialists/dns_network.py
   - postprocess_dns_network_result(...)
 src/svc_pathfinder/tools/network.py
   - net_dns_lookup / net_get_dns_logs / net_check_tcp / net_get_network_policies
+  - net_assess_dns (deterministic DNS assessment)
   - evaluate_ingress(...)
 tests/test_specialists.py::TestDnsNetwork
   - test_dns_nxdomain_detected

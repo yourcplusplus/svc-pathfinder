@@ -58,7 +58,9 @@ def _prompt_hashes() -> dict[str, str]:
     }
 
 
-def build_task(case: dict[str, Any], metadata: dict[str, Any]) -> SpecialistTask:
+def build_task(
+    case: dict[str, Any], metadata: dict[str, Any], target_port: int | None = None
+) -> SpecialistTask:
     symptom = metadata.get("query") or case.get("query") or "service unreachable"
     namespace = metadata.get("namespace") or case["namespace"]
     target = ResourceRef(kind="Service", namespace=namespace, name=case["target_service"])
@@ -67,6 +69,7 @@ def build_task(case: dict[str, Any], metadata: dict[str, Any]) -> SpecialistTask
         namespace=namespace,
         symptom=symptom,
         target=target,
+        target_port=target_port,
         handoff=HandoffPacket(
             objective=symptom,
             context_digest=f"objective: {symptom}; target: {namespace}/{case['target_service']}",
@@ -235,8 +238,12 @@ async def run_experiment(
         metadata = json.loads(
             (Path(dataset_root) / "benchmark" / case["case_id"] / "metadata.json").read_text()
         )
-        task = build_task(case, metadata)
         backend = build_backend(dataset_root, case["case_id"])
+        service = backend.get_service(
+            metadata.get("namespace", case["namespace"]), case["target_service"]
+        )
+        target_port = (service.get("ports") or [{}])[0].get("port")
+        task = build_task(case, metadata, target_port=target_port)
         kinds = _supporting_kinds(case)
 
         for rep in range(1, reps + 1):

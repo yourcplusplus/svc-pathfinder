@@ -3,6 +3,8 @@
 > 规模：6 个 Cloud-OpsBench Pilot × Multi-Agent × 3 次 = 18；其中 2 个 Pilot × Single-Agent × 3 次 = 6；合计 **24 runs**。
 > 2 个专项 Fixture（NetworkPolicy、降级证据）是**确定性测试**，不计入 24 次 LLM 执行。
 > 结论口径：**按 case 报告，不给单一汇总百分比，不做统计显著性结论**。这是一个 pilot，不是统计 benchmark。
+>
+> 最终实验 ID：`pilot-v1.2`。`pilot-v1.0` 保留为失败记录（C5 系统性失败、C4 一次格式失败）；`pilot-v1.1` 在 verifier 语义变更后中止，不用于结果。
 
 ## 1. 实验设计
 
@@ -24,6 +26,8 @@
 
 - Single-Agent 的 2 个 case **必须是** Multi-Agent 6 个 case 的子集（C1、C5）；
 - Single-Agent 使用**同一个** `AgentLoop`、同一套工具（合并后的只读工具集）、同一预算；
+- Single-Agent 的预算按“3 个 Specialist 的合计”对齐：18 tool calls / 16 steps /
+  48k input tokens，避免基线被人为饿死；
 - Single-Agent 不拥有 Specialist 的 allowlist 拆分；但**仍然**受 namespace / 只读 / schema 约束；
 - 配对比较只用 C1 与 C5 的 3 次结果，不外推到其他 4 个 case。
 

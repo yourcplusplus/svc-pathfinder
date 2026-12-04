@@ -142,18 +142,26 @@ class FixtureBackend:
         return ns.get("labels", {})
 
     def dns_lookup(self, namespace: str, from_pod: str, host: str) -> dict[str, Any]:
-        for entry in self.objects.get("dns") or []:
+        entries = self.objects.get("dns") or []
+        for entry in entries:
             if entry.get("from") == from_pod and entry.get("host") == host:
+                return entry
+        for entry in entries:
+            if entry.get("host") == host:
                 return entry
         return {"from": from_pod, "host": host, "result": "NO_DATA"}
 
     def check_tcp(self, namespace: str, from_pod: str, host: str, port: int) -> dict[str, Any]:
-        for entry in self.objects.get("connectivity") or []:
+        entries = self.objects.get("connectivity") or []
+        for entry in entries:
             if (
                 entry.get("from") == from_pod
                 and entry.get("host") == host
                 and int(entry.get("port", -1)) == port
             ):
+                return entry
+        for entry in entries:
+            if entry.get("host") == host and int(entry.get("port", -1)) == port:
                 return entry
         return {"from": from_pod, "host": host, "port": port, "result": "NO_DATA"}
 

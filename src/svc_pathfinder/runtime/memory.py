@@ -198,6 +198,8 @@ def task_to_text(task: SpecialistTask) -> str:
         f"symptom: {task.symptom}",
         f"target: {task.target.kind}/{task.target.namespace}/{task.target.name}",
     ]
+    if task.target_port is not None:
+        parts.append(f"target_port: {task.target_port}")
     if task.source:
         parts.append(f"source: {task.source.kind}/{task.source.namespace}/{task.source.name}")
     parts.append(f"time_window_seconds: {task.time_window_seconds}")

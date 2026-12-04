@@ -1,0 +1,61 @@
+{
+  "case_id": "dev/dns_misconfig",
+  "namespace": "shop",
+  "timestamp": "2026-01-01T00:00:00Z",
+  "namespaces": {"shop": {"labels": {"team": "shop"}}},
+  "services": {
+    "api": {
+      "name": "api",
+      "namespace": "shop",
+      "selector": {"app": "api"},
+      "ports": [{"name": "http", "port": 8080, "targetPort": 8080, "protocol": "TCP"}],
+      "type": "ClusterIP",
+      "clusterIP": "10.96.0.20"
+    }
+  },
+  "endpoints": {
+    "api": {
+      "addresses": [
+        {"ip": "10.1.0.9", "port": 8080, "ready": true, "targetRef": {"kind": "Pod", "name": "api-1"}}
+      ]
+    }
+  },
+  "pods": {
+    "api-1": {
+      "name": "api-1",
+      "namespace": "shop",
+      "labels": {"app": "api"},
+      "phase": "Running",
+      "ready": true,
+      "containerPorts": [8080],
+      "dnsPolicy": "None",
+      "dnsConfig": {"nameservers": ["10.255.10.254"]}
+    },
+    "client-1": {
+      "name": "client-1",
+      "namespace": "shop",
+      "labels": {"app": "client"},
+      "phase": "Running",
+      "ready": true
+    }
+  },
+  "app_yaml": {
+    "api": "apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: api\n  namespace: shop\nspec:\n  template:\n    spec:\n      dnsPolicy: \"None\"\n      dnsConfig:\n        nameservers:\n        - 10.255.10.254\n      containers:\n      - name: server\n        ports:\n        - containerPort: 8080\n---\napiVersion: v1\nkind: Service\nmetadata:\n  name: api\n  namespace: shop\nspec:\n  selector:\n    app: api\n  ports:\n  - port: 8080\n    targetPort: 8080\n"
+  },
+  "dependencies": {"api": {"upstream": ["client"], "downstream": []}},
+  "events": [],
+  "logs": {},
+  "dns_logs": {
+    "api": "NacosException: Client not connected, current status:STARTING\nregister failed: could not resolve nacos-0.nacos-headless.shop.svc.cluster.local"
+  },
+  "networkpolicies": [],
+  "connectivity": [
+    {"from": "client-1", "host": "api", "port": 8080, "result": "failed", "latency_ms": 3000}
+  ],
+  "dns": [
+    {"from": "client-1", "host": "api", "result": "NO_TOOL"}
+  ],
+  "dns_config": {
+    "api-1": {"dnsPolicy": "None", "dnsConfig": {"nameservers": ["10.255.10.254"]}}
+  }
+}

@@ -9,8 +9,9 @@ from svc_pathfinder.specialists.base import SpecialistSpec
 SYSTEM_PROMPT = """You are a Kubernetes Service connectivity diagnostician working alone.
 
 You have read-only tools for Service configuration, backend Pods, DNS, TCP
-connectivity, and NetworkPolicy. Diagnose why the source cannot reach the target
-Service. Consider these causes:
+connectivity, and NetworkPolicy. The task includes the target Service and, when
+known, its `target_port`; use that port for TCP/DNS checks instead of guessing.
+Diagnose why the source cannot reach the target Service. Consider these causes:
 - SERVICE_SELECTOR_MISMATCH
 - SERVICE_PORT_MISMATCH
 - SERVICE_PROTOCOL_MISMATCH
@@ -55,6 +56,7 @@ SPEC = SpecialistSpec(
             "net_dns_lookup",
             "net_get_dns_config",
             "net_get_dns_logs",
+            "net_assess_dns",
             "net_check_tcp",
             "net_get_network_policies",
             "net_evaluate_policy",

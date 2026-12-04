@@ -134,6 +134,14 @@ class EvaluatePolicyArgs(ToolArgs):
     protocol: str = "TCP"
 
 
+class AssessDnsArgs(ToolArgs):
+    namespace: str
+    workload: str          # target Deployment/Pod whose dnsPolicy is inspected
+    host: str              # Service name / DNS name being resolved
+    port: int = Field(ge=1, le=65535)
+    from_pod: str = "probe"
+
+
 class DnsLookupArgs(ToolArgs):
     namespace: str
     from_pod: str

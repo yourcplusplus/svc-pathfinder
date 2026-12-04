@@ -10,7 +10,7 @@ Last updated: 2026-12-04
 | 1 — fork / prune | done | KubeIntellect v2 baseline `259 passed, 5 skipped`; pruned tree; new package `10 passed` |
 | 2 — runtime vertical slice | done | shared `AgentLoop`, guardrails, context, memory, Service Config Agent; tests below |
 | 3 — domain workflow | done (code + deterministic tests) | Backend Workload, DNS & Network, Coordinator, Verifier, Report, Cloud-OpsBench adapter |
-| 4 — 24-run evaluation | **blocked on model credentials** | runner + grader + manifest ready; 0/24 real model runs |
+| 4 — 24-run evaluation | running | runner + grader + manifest ready; `deepseek-chat`; artifacts under `eval/results/pilot-v1.0/` |
 | 5 — ReflectRAG | not started | optional, read-only HTTP |
 | 6 — A/B + optional Kind | not started | depends on Phase 4 |
 
@@ -18,8 +18,19 @@ Last updated: 2026-12-04
 
 ```text
 $ .venv/bin/python -m pytest -q
-53 passed in 0.57s
+64 passed
 ```
+
+## Runtime fixes applied after the first real runs
+
+| Bug | Fix | Test |
+|---|---|---|
+| model-declared contradictions were treated as evidence conflicts | contradictions now go to `analyst_notes`; only `Evidence.contradicts` downgrades | `test_verifier.py`, `test_orchestrator.py` |
+| `CONFIRMED` rejected non-blocking follow-up questions | CONFIRMED now allows follow-ups but rejects conflicting evidence | `test_schema.py` |
+| invalid final JSON left the run PARTIAL with no retry | one repair turn asking for JSON only | `test_loop.py::test_invalid_output_is_repaired_on_second_try` |
+| budget exhaustion mid tool-call batch left unanswered `tool_call_id`s → HTTP 400 | every call in the batch gets a tool message, blocked calls return `BUDGET_EXHAUSTED` | `test_loop.py::test_every_tool_call_id_gets_a_message_when_budget_exhausts` |
+| single-agent baseline capped at 6 tool calls | 18 tool calls / 16 steps / 48k input, matching aggregate multi budget | `test_config.py` + runner |
+| DNS agent guessed port 8080 instead of the Service port | `SpecialistTask.target_port` populated from the Service; DNS prompt forbids guessing | `test_pilot_pipeline.py` + smoke C5 |
 
 Breakdown:
 
@@ -60,6 +71,49 @@ reasoning, because the LLM is a deterministic scripted oracle.
 | `boutique/service/33` | Service selector `app=checkout_service`; 0 of 11 pods match; endpoints `<none>` |
 | `boutique/service/37` | selector mismatch; endpoints empty |
 | `trainticket/service/21` | `dnsPolicy=None`, nameserver `10.255.10.254`; pod `0/2`; endpoint not ready; Nacos registration errors |
+
+## Pilot v1.0 (superseded by v1.1)
+
+24/24 runs completed with `deepseek-chat`; artifacts in `eval/results/pilot-v1.0/`.
+
+| Case | Arch | Success | Pass@3 | Pass^3 |
+|---|---|---:|---:|---:|
+| C1 | multi | 3/3 | 1 | 1 |
+| C1 | single | 3/3 | 1 | 1 |
+| C2 | multi | 3/3 | 1 | 1 |
+| C3 | multi | 3/3 | 1 | 1 |
+| C4 | multi | 2/3 | 1 | 0 |
+| C5 | multi | 0/3 | 0 | 0 |
+| C5 | single | 2/3 | 1 | 0 |
+| C6 | multi | 3/3 | 1 | 1 |
+
+v1.0 exposed two real issues:
+
+1. **C5 multi 0/3**: the snapshot has no DNS query tool, so `net_dns_lookup` returned
+   `NO_TOOL`; the DNS agent produced `UNKNOWN` instead of `DNS_RESOLUTION_FAILURE`.
+   Fixed by adding `net_assess_dns` (deterministic combination of dnsConfig, TCP,
+   and resolution logs) and strengthening the DNS prompt.
+2. **C4 one failure**: the Service agent emitted a finding without `evidence_ids`;
+   the repair prompt now explicitly requires a non-empty `evidence_ids` array.
+
+v1.0 is kept as a failure record; it is not the final result.
+
+`pilot-v1.1` was stopped before completion because the verifier's partial-failure
+semantics changed (a non-owner specialist's PARTIAL no longer downgrades a finding
+whose required evidence is complete). It is not used for reported results.
+
+## Pilot v1.2 (superseded by v1.3)
+
+24/24 runs completed. C1–C4 and C6 multi passed; C5 multi was 0/3.
+
+Cause: `SpecialistTask` did not carry the target Service port. The DNS agent
+guessed `8080` while `ts-basic-service` exposes `15680`; `net_check_tcp` and
+`net_assess_dns` therefore saw no connectivity data and returned `NO_DNS_FAULT`.
+Fix: `SpecialistTask.target_port` is populated from the Service and included in
+the task text; the DNS prompt now forbids guessing a port. Smoke run
+(`smoke-c5-v3`) then produced `CONFIRMED` with `tool_selection=1.0`.
+
+v1.2 is kept as a failure record; it is not the final result.
 
 ## Dataset state
 

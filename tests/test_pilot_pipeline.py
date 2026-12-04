@@ -142,6 +142,13 @@ def _dns(ns: str, svc: str, port: int) -> list[LLMResponse]:
                 _call("net_get_dns_config", namespace=ns, name=svc),
                 _call("net_check_tcp", namespace=ns, from_pod="probe", host=svc, port=port),
                 _call("net_get_dns_logs", namespace=ns, query_name=svc),
+                _call(
+                    "net_assess_dns",
+                    namespace=ns,
+                    workload=svc,
+                    host=svc,
+                    port=port,
+                ),
             ]
         ),
         _final(
@@ -151,6 +158,7 @@ def _dns(ns: str, svc: str, port: int) -> list[LLMResponse]:
                 "ev-dns_network-002",
                 "ev-dns_network-003",
                 "ev-dns_network-004",
+                "ev-dns_network-005",
             ],
             confidence=0.9,
         ),

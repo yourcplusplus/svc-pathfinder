@@ -156,6 +156,7 @@ class SpecialistTask(BaseModel):
     symptom: str
     source: ResourceRef | None = None
     target: ResourceRef
+    target_port: int | None = None
     time_window_seconds: int = 900
     handoff: HandoffPacket
 

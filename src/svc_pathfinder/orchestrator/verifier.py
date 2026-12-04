@@ -70,7 +70,6 @@ def _available_kinds(results: list[SpecialistResult]) -> set[EvidenceKind]:
 
 def verify(results: list[SpecialistResult]) -> Verdict:
     findings = [f for r in results for f in r.findings]
-    partial = any(r.status != AgentStatus.SUCCESS for r in results)
     # Model-declared contradictions are analyst notes, not evidence. Only an
     # evidence object that explicitly contradicts a category downgrades the report.
     has_conflict = any(e.contradicts for r in results for e in r.evidence)
@@ -80,11 +79,16 @@ def verify(results: list[SpecialistResult]) -> Verdict:
             status=ReportStatus.INSUFFICIENT_EVIDENCE,
             top_finding=None,
             reasons=["no specialist produced a root-cause finding"],
-            partial=partial,
+            partial=any(r.status != AgentStatus.SUCCESS for r in results),
             has_conflict=has_conflict,
         )
 
     top = sorted(findings, key=rank_finding, reverse=True)[0]
+    owner = next((r for r in results if any(f is top for f in r.findings)), None)
+    owner_partial = owner is not None and owner.status != AgentStatus.SUCCESS
+    other_partial = any(
+        r.status != AgentStatus.SUCCESS for r in results if r is not owner
+    )
     cited = _available_kinds(results)
     required = REQUIRED_EVIDENCE.get(top.hypothesis, frozenset())
     missing = sorted(required - cited, key=lambda k: k.value)
@@ -96,10 +100,14 @@ def verify(results: list[SpecialistResult]) -> Verdict:
         )
     if has_conflict:
         reasons.append("conflicting evidence present")
-    if partial:
-        reasons.append("at least one specialist did not complete cleanly")
+    if owner_partial:
+        reasons.append("the specialist that produced the top finding did not complete cleanly")
+    if other_partial:
+        reasons.append(
+            "another specialist did not complete cleanly; required evidence is unaffected"
+        )
 
-    if not missing and not has_conflict and not partial:
+    if not missing and not has_conflict and not owner_partial:
         status = ReportStatus.CONFIRMED
     elif cited:
         status = ReportStatus.PROBABLE
@@ -114,6 +122,6 @@ def verify(results: list[SpecialistResult]) -> Verdict:
         top_finding=top,
         missing_kinds=missing,
         reasons=reasons,
-        partial=partial,
+        partial=owner_partial or other_partial,
         has_conflict=has_conflict,
     )

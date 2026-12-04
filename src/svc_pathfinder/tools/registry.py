@@ -6,6 +6,7 @@ from collections.abc import Iterable
 
 from svc_pathfinder.tools.contracts import DiagnosticTool
 from svc_pathfinder.tools.network import (
+    NetAssessDns,
     NetCheckTcp,
     NetDnsLookup,
     NetEvaluatePolicy,
@@ -94,6 +95,7 @@ def build_registry() -> ToolRegistry:
             NetDnsLookup(),
             NetGetDnsConfig(),
             NetGetDnsLogs(),
+            NetAssessDns(),
             NetCheckTcp(),
             NetGetNetworkPolicies(),
             NetEvaluatePolicy(),

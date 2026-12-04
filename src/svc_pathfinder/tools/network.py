@@ -7,6 +7,7 @@ from typing import Any
 
 from svc_pathfinder.runtime.schema import EvidenceKind, ResourceRef, ToolStatus, TrustLevel
 from svc_pathfinder.tools.contracts import (
+    AssessDnsArgs,
     CheckTcpArgs,
     DiagnosticBackend,
     DiagnosticTool,
@@ -144,14 +145,93 @@ class NetDnsLookup(DiagnosticTool):
         summary = f"DNS {args.from_pod} -> {args.host}: {result}"
         if addrs:
             summary += f" [{', '.join(map(str, addrs))}]"
+        if result in {"NO_TOOL", "NO_DATA"}:
+            summary += " (snapshot has no DNS query tool; this is not a resolution result)"
         return ToolResult(
-            status=ToolStatus.SUCCESS,
+            status=ToolStatus.SUCCESS if result not in {"NO_TOOL", "NO_DATA"} else ToolStatus.NO_DATA,
             summary=summary,
             source=backend.source,
             timestamp=backend.timestamp,
             resource=ResourceRef(kind="DNSQuery", namespace=args.namespace, name=args.host),
             trust_level=TrustLevel.DERIVED,
             data=entry,
+        )
+
+
+_RESOLUTION_MARKERS = (
+    "unknownhost",
+    "name or service not known",
+    "could not resolve",
+    "nxdomain",
+    "servfail",
+    "resolution",
+    "nacos",
+    "client not connected",
+    "register failed",
+)
+
+
+class NetAssessDns(DiagnosticTool):
+    name = "net_assess_dns"
+    description = (
+        "Deterministically combine dnsPolicy/dnsConfig, TCP connectivity, and resolution logs "
+        "into DNS_MISCONFIGURED / DNS_SUSPECT / DNS_UNLIKELY / NO_DNS_FAULT. Use this when the "
+        "snapshot has no direct DNS query tool."
+    )
+    args_model = AssessDnsArgs
+    evidence_kind = EvidenceKind.DNS
+
+    def run(self, backend: DiagnosticBackend, args: AssessDnsArgs) -> ToolResult:
+        cfg = backend.get_dns_config(args.namespace, args.workload)
+        tcp = backend.check_tcp(args.namespace, args.from_pod, args.host, args.port)
+        logs = backend.get_dns_logs(args.namespace, args.host)
+        dns_policy = cfg.get("dnsPolicy")
+        nameservers = (cfg.get("dnsConfig") or {}).get("nameservers") or []
+        tcp_result = str(tcp.get("result", "NO_DATA"))
+        text = (logs or "").lower()
+        markers = [m for m in _RESOLUTION_MARKERS if m in text]
+        override = dns_policy == "None" or bool(nameservers)
+        tcp_failed = tcp_result in {"failed", "timeout", "refused"}
+
+        if override and tcp_failed and markers:
+            decision = "DNS_MISCONFIGURED"
+            reason = (
+                f"dnsPolicy={dns_policy} nameservers={nameservers} overrides cluster DNS; "
+                f"TCP {args.host}:{args.port} is {tcp_result}; logs contain {markers[:3]}"
+            )
+        elif override and tcp_failed:
+            decision = "DNS_SUSPECT"
+            reason = (
+                f"dnsPolicy={dns_policy} nameservers={nameservers} overrides cluster DNS and "
+                f"TCP {args.host}:{args.port} is {tcp_result}, but no resolution log marker was found"
+            )
+        elif tcp_failed:
+            decision = "DNS_UNLIKELY"
+            reason = (
+                f"no DNS override (dnsPolicy={dns_policy}, nameservers={nameservers or '<default>'}); "
+                f"TCP failed, so the fault is more likely Service/port/protocol or NetworkPolicy"
+            )
+        else:
+            decision = "NO_DNS_FAULT"
+            reason = f"TCP {args.host}:{args.port} is {tcp_result} and no DNS override is present"
+
+        return ToolResult(
+            status=ToolStatus.SUCCESS,
+            summary=f"DNS assessment {args.workload} -> {args.host}: {decision}; {reason}",
+            source=backend.source,
+            timestamp=backend.timestamp,
+            resource=ResourceRef(
+                kind="DNSAssessment", namespace=args.namespace, name=args.host
+            ),
+            trust_level=TrustLevel.DERIVED,
+            data={
+                "decision": decision,
+                "reason": reason,
+                "dnsPolicy": dns_policy,
+                "nameservers": nameservers,
+                "tcp_result": tcp_result,
+                "log_markers": markers,
+            },
         )
 
 

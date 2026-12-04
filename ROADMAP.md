@@ -20,7 +20,7 @@ Not an AIOps platform, not full K8s diagnosis, no writes, no real production clu
 | 1 | Fork KubeIntellect v2 @ `ca26ab7`, keep LICENSE/NOTICE, prune platform layer, run baseline tests | **100%** | baseline `259 passed, 5 skipped`; pruned tree; new package `10 passed` |
 | 2 | Shared AgentLoop, Context, Memory, Guardrails, Service Configuration Agent | **100%** | `runtime/*`, `specialists/service_config.py`; tests for loop/context/memory/guardrails |
 | 3 | Backend Workload Agent, DNS & Network Agent, Coordinator, Verifier, Report, Cloud-OpsBench adapter | **95%** | `specialists/*`, `orchestrator/*`, `tools/backends/cloudopsbench.py`; 6-case oracle pipeline passes |
-| 4 | 24 runs: 6 cases × 3 multi + 2 cases × 3 single; grader + manifest + report | **~25%** | runner/grader/manifest done; **1/24** real model run completed (C3) |
+| 4 | 24 runs: 6 cases × 3 multi + 2 cases × 3 single; grader + manifest + report | **running** | `eval/results/pilot-v1.0/`; per-run `report.json` / `grade.json` / `trace.jsonl` |
 | 5 | Optional ReflectRAG read-only knowledge | 0% | not started |
 | 6 | Single vs Multi A/B summary; optional Kind validation | 0% | depends on Phase 4 |
 
@@ -38,15 +38,17 @@ Overall required MVP (Phases 0–4): **~65%**. Optional Phases 5–6 are not cou
 
 ## Immediate next steps
 
-1. Deduplicate repeated `conflicting_evidence` entries in the report (C3 shows 5
-   copies of the same contradiction).
-2. Run the full 24-run matrix with `deepseek-chat`:
-   - 18 multi (`C1`–`C6` × 3)
-   - 6 single (`C1`, `C5` × 3)
-3. Produce `eval/results/<experiment>/summary.json` + `summary.md`; list failures
-   by `failure_class`.
-4. Delivery: one complete trace, architecture diagram, README results section,
-   final completed/not-completed list.
+1. Finish `pilot-v1.3` (final, code-consistent 24 runs) and write
+   `summary.json` / `summary.md` / one complete example trace.
+2. P1 runtime closeout:
+   - large tool output → artifact file + `artifact_ref`;
+   - full cross-specialist handoff (target_port is already propagated; the rest of
+     the `HandoffPacket` is not yet passed from one specialist to the next);
+   - WorkingMemory digest into ContextAssembler;
+   - deterministic compaction → LLM summarization fallback.
+3. P2 runtime: explicit tool_call/decision/compaction trace events,
+   Compaction Retention metric, LLM triage/plan, parallel specialist fan-out.
+4. Delivery: README results section, final completed/not-completed list.
 
 ## Fixed decisions
 
