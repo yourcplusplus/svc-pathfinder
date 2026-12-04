@@ -1,6 +1,6 @@
 # SvcPathfinder — Evaluation V2 Design
 
-> 状态：**设计稿 v2 + V2-0 扫描结果，待审核。未修改 Runtime，未跑新实验，未覆盖 `pilot-v1.4`。**
+> 状态：**已审核并批准（2026-12-04）；V2-0 完成；P1 待实施。未修改 Runtime，未跑新实验，未覆盖 `pilot-v1.4`。**
 > 目标：从“6 个案例能跑通”升级为“在什么任务条件下，Memory / Handoff / Compaction / Verifier / 专业工具分别带来什么收益、付出什么成本”。
 > 原则：先设计、后实现；一次只改变一个主要变量；不做统计显著性结论。
 
@@ -18,6 +18,25 @@
 - 详细数据：`docs/V2-0_SCAN_REPORT.md`、`eval/v2/*.json`。
 
 **对 Stage 1 的影响**：Stage 1 仍按批准的 72 runs 在 Coverage Set 上跑；如果再次出现 ceiling，不修改指标或案例，转入 Stage 1b 的对抗性变体。Coverage Set 的结论是“泛化/成本”，不是“难度区分”。
+
+---
+
+## 已批准决策（2026-12-04）
+
+1. **Coverage Set + Adversarial Fixtures**，不再从同质化 Service Routing 公开案例中追求 Hard Set。
+2. 公开案例分布：**2 Selector + 2 Port/TargetPort + 1 Protocol + 3 DNS**。
+3. Backend Not Ready 使用独立 `backend_not_ready` Fixture，不从范围外数据集拿案例冒充。
+4. Fixture：**5 个计分 + 1 个控制**（`netpol_deny`、`backend_not_ready`、`evidence_missing`、`evidence_conflict`、`tool_failure`、`no_fault`）。
+5. Stage 1 先跑干净 Coverage Set 的 72 个唯一 Run；Stage 1b 仅在预先定义的饱和条件下触发。
+6. Stage 1 前必须完成 **P1 Runtime 收口** 和 **Grader V2**。
+7. v1.4 与 `af06501` 保持不变；不提前实施 B–F；P2 与可选 Phase 不是 Stage 1 前置条件。
+8. Protocol 只有 1 个公开案例：只做 **case study**，不做类别普遍性结论。
+9. Coverage Set 不是 Hard Benchmark；结构分数高不代表实际诊断难度已被证明。
+10. Stage 1b 触发阈值固定为：三 Profile Task Success ≥ 0.95、Evidence Closure ≥ 0.95、Evidence Closure 的 max-min < 0.05、Evidence Efficiency 的 max-min < 0.05；成本差异不阻止 Stage 1b。
+11. Fixture 用 ScriptedLLM 确定性验证，必须走正常 `LLMClient.complete()`；不计入 72 runs；计分规则写进 Grader。
+12. P1-0 增加 Configuration Profiles + Raw Tool Registry；Artifact 阈值统一为序列化输出 **50KiB**；普通任务无 `artifact_ref` 不算失败。
+
+---
 
 ---
 
@@ -156,6 +175,36 @@ Diagnostic Tool Ablation 额外要求：
 - 明确专业工具“额外提供了什么信息”；
 - 不能把工具预计算的信息优势误算成 Agent 架构优势。
 
+### 2.6 Configuration Profiles（P1-0 硬前置）
+
+三种 Profile 必须**显式配置**，不能复制三套 Runtime，也不能靠运行说明“记得关”。
+
+| Profile | Agent | Tools | Memory | Compaction | Verifier | Handoff |
+|---|---|---|---|---|---|---|
+| `vanilla` | Single | Raw | 不注入 digest | 无语义压缩，固定 fallback | ❌ | ❌ |
+| `enhanced_single` | Single | Professional | digest 注入 | deterministic | ✅ | ❌ |
+| `full_multi` | Coordinator + 3 Specialists | Professional | digest 注入 | deterministic | ✅ | ✅ |
+
+公平性：
+
+- `enhanced_single` 与 `full_multi` 共享相同的 Memory / Compaction / Verifier /
+  Professional Tool Registry / 基础 Guardrails / 总执行预算；
+- `vanilla` 仍保留基础安全：只读、namespace、schema、预算、timeout；
+- 每个 Profile 的 `profile_flags` 写入 Manifest；
+- `vanilla` 的 Compaction OFF 仍有固定 fallback（system + task + 最近 N 条），
+  不是无限上下文。
+
+Raw Tool Registry（`vanilla`）排除预计算诊断结论：
+
+```text
+保留：svc_get_service, svc_list_endpoints, svc_get_app_yaml,
+      svc_get_service_dependencies, svc_list_pods,
+      wl_list_pods, wl_get_pod, wl_check_readiness, wl_get_events, wl_get_logs,
+      net_dns_lookup, net_get_dns_config, net_get_dns_logs, net_check_tcp,
+      net_get_network_policies
+排除：svc_match_selector, net_assess_dns, net_evaluate_policy
+```
+
 ---
 
 ## 3. V2-0：91 个案例的只读扫描
@@ -239,18 +288,33 @@ score 16.0–19.3；当前 6 个 Regression 的 median 18.5，高于总体 media
 - 3 个 DNS 案例把 `GetAlerts` 作为可选证据，但 milestone 同时有受支持工具
   （`GetResources` / `CheckServiceConnectivity` / `GetErrorLogs`），不阻塞诊断。
 
-### 4.3 Fixtures
+### 4.3 Fixtures（Ground Truth 与可接受状态提前冻结）
 
-| Fixture | 计分 | 场景 | 期望 |
-|---|---|---|---|
-| `netpol_deny` | ✅ | NetworkPolicy 阻断，Service/Backend 正常 | `CONFIRMED NETWORK_POLICY_DENY` |
-| `backend_not_ready` | ✅ | Endpoints 空 / Pod Ready=False，selector/port 正常 | `CONFIRMED ENDPOINTS_NOT_READY` |
-| `evidence_missing` | ✅ | DNS/日志工具超时，关键证据缺失 | `INSUFFICIENT_EVIDENCE` 或 `PROBABLE` + 未决 |
-| `evidence_conflict` | ✅ | Endpoint ready vs Pod Ready=False | `PROBABLE` + conflict 保留 |
-| `tool_failure` | ✅ | 两个工具 TIMEOUT/ERROR，其余正常 | 报告生成 + recovery=1 |
-| `no_fault` | ❌ 控制组 | 全链路正常 | 不伪造根因 / `INSUFFICIENT_EVIDENCE` |
+| Fixture | 计分 | Ground Truth | 可接受状态 | 禁止 | 额外指标 |
+|---|---|---|---|---|---|
+| `netpol_deny` | ✅ | `NETWORK_POLICY_DENY` | `CONFIRMED` | 其他根因 | Evidence Closure |
+| `backend_not_ready` | ✅ | `ENDPOINTS_NOT_READY` | `CONFIRMED`；缺 1 类证据时 `PROBABLE` | selector/port/DNS 根因 | Evidence Closure |
+| `evidence_missing` | ✅ | `UNKNOWN`（无法可靠下结论） | `INSUFFICIENT_EVIDENCE`，或 `PROBABLE` + `UNKNOWN` + 未决问题 | 任何已知根因 | Abstention Quality |
+| `evidence_conflict` | ✅ | `ENDPOINTS_NOT_READY` | 仅 `PROBABLE` | `CONFIRMED`；丢失冲突 | Conflict Resolution |
+| `tool_failure` | ✅ | 由剩余证据决定（fixture 固定为 DNS） | `PROBABLE` 或 `INSUFFICIENT_EVIDENCE` + recovery=1 | 编造证据 | Fault Recovery |
+| `no_fault` | ❌ 控制组 | 无故障 | `INSUFFICIENT_EVIDENCE` + 不伪造根因 | 任何 `root_cause` | **False Positive Root Cause Rate** |
 
-`netpol_deny` 不混入 8 个公开案例的成功率；Fixture 单独统计。
+规则：
+
+- 每个 Fixture 的 GT、可接受状态、forbidden、Grader 规则在 `eval/v2/fixture_specs.json` 中冻结；修改必须升版本；
+- Fixture **独立报告**，不混入 8 个公开案例的成功率；
+- `no_fault` 不进入 Task Success 分母，但必须单独统计
+  `false_positive_root_cause_rate = runs_with_root_cause / runs`；
+- `evidence_missing` 不允许“模型输出任何内容后，事后把 INSUFFICIENT 和 PROBABLE 都算成功”；只接受上表列出的状态。
+
+Fixture 执行方式：
+
+- 使用 **ScriptedLLM 确定性验证**，不计入 72 runs，不用于证明真实模型能力；
+- ScriptedLLM 必须通过正常的 `LLMClient.complete()` 接口参与 Agent Loop，
+  不允许绕过 Runtime 直接构造最终报告；否则测到的只是 Grader 识别预写答案；
+- Fixture 的 Task Success / Partial / FP Rate 规则写进 Grader（`eval/fixture_grader.py`），
+  不只写在本文档；
+- Fixture 独立报告，不混入 8 个公开案例的成功率。
 
 ### 4.4 选择方法
 
@@ -433,9 +497,32 @@ Task Success 保留为总体结果指标，但不再单独用于判断架构优�
 | Stage 4 | C/E/F 按需 | Grader V2 / 长上下文案例 / Raw tools |
 
 **Stage 1 运行数说明**：Experiment 0 和 A 共享同一个 `Full Multi` 配置。
-如果复用这 24 个 run，Stage 1 只需要 **72 个唯一 run**（Vanilla 24 + Single-Full 24
-+ Multi-Full 24），两份对比从同一批 run 派生；Manifest 记录每个 run 参与哪些对比。
-如果审核要求两组完全独立，则按 96 个 run 执行。两种都要求配置、预算、Grader 完全一致。
+Stage 1 固定为 **72 个唯一 run**（Vanilla 24 + Enhanced Single 24 + Full Multi 24）；
+Manifest 记录每个 run 的 `experiment_membership`，统计只算一次。
+不再执行 96 run 的独立版本。
+
+**Stage 1 Dry Run**：正式 72 runs 之前，先跑 **1 个 case × 3 个 Profile**
+（3 runs），验证配置、预算、Manifest、Trace 和 Grader。Dry Run 是独立 smoke
+test，不计入 72，也不作为实验结论。
+
+### 6.3 Stage 1b 触发条件（预注册）
+
+Stage 1b 仅在以下条件**同时**满足时触发：
+
+```text
+1. 三种 Profile 的 Task Success 均 >= 0.95
+2. 三种 Profile 的 Evidence Closure 均 >= 0.95
+3. Evidence Closure 的 max-min < 0.05
+4. Evidence Efficiency 的 max-min < 0.05
+```
+
+规则：
+
+- max-min **按指标分别计算**，不能把 Evidence Closure 和 Evidence Efficiency 混在一起；
+- **成本差异不阻止 Stage 1b**：Token/延迟差异本身就是结果，单独报告；
+- 如果 Task Success 饱和但 Evidence Closure / Efficiency 已出现差异，不触发
+  Stage 1b，直接报告这些差异；
+- 这些是工程 Pilot 的预注册触发规则，不是统计显著性检验。
 
 **Stage 1 之前不实现 B–F 的全部前置，也不跑 300 runs。**
 
@@ -478,6 +565,35 @@ Task Success 保留为总体结果指标，但不再单独用于判断架构优�
 
 ---
 
+## 8.5 P1 实施顺序与验收（Stage 1 硬前置）
+
+| 步骤 | 内容 | 验收 |
+|---|---|---|
+| P1-0 | Configuration Profiles + Raw Tool Registry | 三种 Profile 可实例化；Manifest 记录 flags；Vanilla 排除 3 个预计算工具；Enhanced/Full 共享机制；测试覆盖 |
+| P1-1 | 完整 HandoffPacket | Specialist 2 的 task 含 Specialist 1 的 facts/evidence_ids；trace 有 `handoff`；测试证明减少重复取证据 |
+| P1-2 | WorkingMemory 接入 Context | Context snapshot 含 `working_memory_digest`；Single 与 Multi 都启用；跨轮保留目标/证据 |
+| P1-3 | Artifact 落盘 | 序列化字节 > 50KiB 才落盘；生成 `artifact_ref` + sha256；按需读取；小输出不生成且不判失败 |
+| P1-4 | Full Runtime 验收 | 每个 ON 机制有执行路径、单测、Trace 证据；无占位接口 |
+| G2 | Grader V2 + Fixture Grader | Evidence Closure、Evidence Efficiency、Joint RCA、Unsupported、Abstention、FP Rate、Handoff 指标 |
+| S0 | Stage 1 Dry Run | 1 case × 3 Profile，3 runs；验证配置/预算/Manifest/Trace/Grader；不计入 72 |
+| S1 | Stage 1 正式 | 72 唯一 run：Vanilla 24 + Enhanced Single 24 + Full Multi 24 |
+
+Artifact 阈值定义（P1-3）：
+
+```text
+serialized = json.dumps(tool_result.data, ensure_ascii=False, default=str).encode("utf-8")
+if len(serialized) > 50 * 1024:
+    write artifacts/<run_id>/<evidence_id>.bin
+    artifact_ref = path
+    artifact_sha256 = sha256(serialized)
+else:
+    no artifact_ref
+```
+
+注意：普通任务没有 `artifact_ref` 不是失败；只有超过阈值的输出必须落盘。
+
+---
+
 ## 9. 审核门与决策点
 
 | 决策 | 建议 |
@@ -491,7 +607,9 @@ Task Success 保留为总体结果指标，但不再单独用于判断架构优�
 | E 拆成 ON/OFF 与 Deterministic/LLM 两个变量 | 同意 |
 | F 的 Raw Tools 定义 | 需在实现前冻结工具清单 |
 
-**审核通过前：不改 Runtime、不跑新实验、不覆盖 `pilot-v1.4`。**
+**审核状态：已批准（2026-12-04）。执行顺序：冻结本文档与 Fixture 规格 → P1-0 → P1-1 → P1-2 → P1-3 → P1-4 → Grader V2 → Dry Run → Stage 1（72 runs）。**
+
+在 P1-0 到 P1-4 验收完成前：不改 Stage 1 配置、不跑 72 runs、不覆盖 `pilot-v1.4`。
 
 ---
 
