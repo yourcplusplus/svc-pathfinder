@@ -1,14 +1,37 @@
 # SvcPathfinder — Evaluation V2 Design
 
-> 状态：**设计稿，待审核。未修改 Runtime，未覆盖 `pilot-v1.4`。**
-> 目标：解决 v1.4 的区分度不足，回答“复杂调查下 Multi-Agent 是否更有效、更可靠、更经济”。
+> 状态：**设计稿 v2，待审核。未修改 Runtime，未跑新实验，未覆盖 `pilot-v1.4`。**
+> 目标：从“6 个案例能跑通”升级为“在什么任务条件下，Memory / Handoff / Compaction / Verifier / 专业工具分别带来什么收益、付出什么成本”。
 > 原则：先设计、后实现；一次只改变一个主要变量；不做统计显著性结论。
 
 ---
 
-## 0. 为什么需要 V2
+## 0. 与既有决定的关系
 
-`pilot-v1.4` 的结果：
+需要区分“之前已经确定”与“V2 新增设计”，避免把扩展实验说成既定结论。
+
+### 0.1 之前已经确定
+
+- 正式 A/B 只有一组：**Single-Agent vs Multi-Agent**；
+- Context / Memory / Compaction 当时只做**确定性机制测试**，不做完整消融；
+- Guardrails 做主动越权测试；
+- v1.4 的 6 个案例保留为 Regression Set。
+
+### 0.2 V2 新增（本文档提出，尚未定稿）
+
+- **Vanilla Baseline vs Full Runtime**（整体方案收益）；
+- **Memory ON/OFF**（WorkingMemory 是否真正进入 Context 并改善跨步骤信息利用）；
+- **Compaction ON/OFF**，并区分 **Deterministic vs LLM Compaction**；
+- **Diagnostic Tool Ablation**（专业诊断工具 vs 基础只读工具）；
+- Hard Set 的结构化筛选与过程/效率指标。
+
+这些是 V2 的设计扩展，不是“之前已经跑过的实验”。
+
+---
+
+## 1. 为什么需要 V2
+
+`pilot-v1.4`：
 
 | 维度 | 结果 |
 |---|---|
@@ -18,104 +41,174 @@
 | Unauthorized executed | 0 |
 | Evidence Coverage | Multi 全 1.00；C1 Single 0.75；C5 Single 1.00 |
 
-它证明了：
+它证明：6 个选定案例上诊断闭环可运行、安全约束成立、Evidence/Report/Grader 链路可用。
 
-- 6 个选定 Service Routing 案例上，诊断闭环可运行；
-- 安全约束（只读、allowlist、namespace）在所有运行中成立；
-- Evidence / Report / Grader 链路可用。
-
-它**不能**证明：
+它不能证明：
 
 - Multi-Agent 优于 Single-Agent（配对案例没有差异）；
-- 模型能力已经“饱和”（只有 6 个案例 × 3 次重复，不是 24 个独立任务）；
-- 确定性工具没有承担推理（`svc_match_selector`、`net_assess_dns`、`net_evaluate_policy` 承担了部分判断）；
+- 模型能力“饱和”（6 个案例 × 3 次重复，不是 24 个独立任务）；
+- 确定性工具没有承担推理；
 - 当前指标能区分“答对”和“高效、可靠地答对”。
 
-V2 要解决的是**评测设计**，不是继续堆功能。
+V2 解决评测设计，不继续堆功能。
 
 ---
 
-## 1. V2 目标与非目标
+## 2. 三种配置：Baseline、Full System、Ablation
 
-### 目标
+### 2.1 Vanilla Baseline
 
-1. 建立一套**有区分度**的 Hard Set（8 个公开案例 + 2–4 个专项 Fixture）；
-2. 把核心指标从“最终成功率”扩展到**诊断质量、调查效率、Multi-Agent 协作、Runtime 稳定性**；
-3. 设计三组**单变量**实验：A 架构、B Handoff、C Verifier；
-4. 保留 v1.4 的 6 个案例作为 **Regression Set**，不推翻已有结果；
-5. 所有实验有 Manifest、Trace、按 case 报告，不做单一汇总百分比。
+**定义（英文，便于直接写入论文/README）：**
 
-### 非目标
+> **Vanilla Baseline**: a functional, minimally capable single-agent ReAct system.
+> It retains a basic system prompt, ordinary conversation history as short-term
+> context, read-only diagnostic tools, simple tool-result handling, fixed execution
+> budgets, and direct report generation. It does **not** use multi-agent
+> orchestration, structured handoff, WorkingMemory injection, semantic compaction,
+> independent evidence verification, or professional diagnostic tools that
+> precompute conclusions.
 
-- 不扩大故障域（仍然只做 Service Selector / Port/TargetPort / Protocol / Endpoints / DNS / NetworkPolicy）；
-- 不引入 Ingress/Gateway/Mesh/CNI、调度、存储、控制面；
-- 不做统计显著性结论；
-- 不为了“更难”而构造真实集群不存在的人为故障；
-- 不把 Hard Set 当作调 Prompt 的开发集。
+中文要点：
 
----
+- 单 Agent ReAct 循环；
+- 普通对话历史作为上下文；
+- 基础只读工具（原始观测，不含 `svc_match_selector` / `net_assess_dns` / `net_evaluate_policy` 等预计算结论）；
+- 简单工具结果处理；
+- 固定预算；
+- 直接生成报告（保留 schema 校验）。
 
-## 2. V2-0：只读数据扫描（设计前置）
+**Vanilla 不是“残缺系统”**：它能完成诊断，只是不使用被研究的高级机制。
 
-### 2.1 已有数据
+### 2.2 Full Runtime
 
-- `pilot-v1.4` 的 6 个 case：metadata + `process-label/milestone.json` + `tool_cache` 完整；
-- Cloud-OpsBench 91 个 Service Routing 案例的 metadata 分布（来自 Phase 0 审计）：
+- Multi-Agent：Coordinator + Service / Backend / DNS Specialists；
+- 结构化 `HandoffPacket`（完整实现后）；
+- WorkingMemory digest 注入 Context；
+- Context Compaction（确定性 + LLM 兜底）；
+- Evidence Verifier（required evidence / conflict / partial / forbidden）；
+- Tool Guardrails（allowlist、namespace、schema、timeout、duplicate、budget）；
+- Artifact 管理（大输出落盘，`artifact_ref`）；
+- 专业诊断工具（`svc_match_selector`、`net_assess_dns`、`net_evaluate_policy` 等）。
 
-| root cause | 数量 | 系统 | 是否在范围 |
-|---|---:|---|---|
-| `service_selector_mismatch` | 24 | boutique | ✅ |
-| `service_port_mapping_mismatch` | 14 | boutique | ✅ |
-| `service_protocol_mismatch` | 8 | boutique | ✅ |
-| `service_env_var_address_mismatch` | 8 | boutique | 相邻，默认不选 |
-| `service_dns_resolution_failure` | 18 | trainticket | ✅ |
-| `gateway_misrouted` | 19 | trainticket | ❌ 排除 |
+### 2.3 Component Ablation
 
-### 2.2 待执行的扫描（V2-0 的交付）
+从 **Full Runtime** 出发，每次只关闭一个目标机制，其余配置完全不变：
 
-对 72 个在范围 case 的 `process-label/milestone.json` 计算：
+```text
+Full - Memory
+Full - Handoff
+Full - Compaction
+Full - Verifier
+Full - Professional Tools
+```
 
-| 指标 | 定义 | 用途 |
+三个问题分别回答：
+
+| 对比 | 回答 |
+|---|---|
+| Vanilla vs Full | 整套 Runtime 相比普通 ReAct Agent 是否值得 |
+| Full vs Full-minus-one | 单个机制贡献了什么 |
+| Single vs Multi | 架构差异本身贡献了什么 |
+
+**不能把 Baseline vs Full 的差异归因到某个单模块**——它包含架构和多个机制。
+
+### 2.4 Ablation 的 OFF 语义
+
+关闭的是“待验证机制”，不是系统基本能力：
+
+| 实验 | ON | OFF / 对照 |
 |---|---|---|
-| `milestone_count` | milestones 数量 | 调查步骤数 |
-| `evidence_slots` | 所有 `admissible_tool_uses` 去重后的数量 | 需要采集的证据量 |
-| `tool_diversity` | 不同 `tool_name` 数量 | 是否需要跨工具调查 |
-| `pattern_count` | `evidence_patterns` 总数 | 证据校验强度 |
-| `dependency_depth` | `completion_formula` / `dependency_edges` 的最大嵌套或链长 | 是否存在证据依赖顺序 |
-| `alternative_paths` | `any` 分支数量 | 是否存在多条可接受路径 |
-| `service_spread` | 里程碑涉及的不同 Service/Workload 数 | 是否需要跨对象关联 |
-| `has_log_evidence` | 是否包含 `GetErrorLogs/GetRecentLogs` | 是否需要读日志 |
-| `has_topology_evidence` | 是否包含 `GetServiceDependencies` | 是否需要拓扑 |
+| Memory | WorkingMemory digest 注入 Context | 保留普通对话历史，不注入 digest |
+| Handoff | 完整 `HandoffPacket` | 传最小任务描述 + 必要基础信息，不是什么都不传 |
+| Compaction | 结构化压缩，保留关键证据 | 不启用语义压缩，但保留**固定、文档化的 fallback 上下文策略**（如截断 + 摘要），不允许无限增长 |
+| Verifier | 独立证据验证 | 直接生成报告，但保留**基础 schema 校验**，不允许非法 JSON |
+| Multi-Agent | Coordinator + Specialists | 单 Agent 用同一套底层信息和**等总预算**完成调查，不是禁用工具 |
+| Professional Tools | 预计算诊断结论工具 | 基础只读观测工具；模型必须自己完成 selector 匹配、DNS 评估、policy 判断 |
 
-扫描方式：jsDelivr 镜像（`cdn.jsdelivr.net/gh/LLM4Ops/Cloud-OpsBench@main/...`）拉取 91 个 metadata + milestone 到本地 `refs/Cloud-OpsBench-labels`，只读分析，不进入仓库。
+### 2.5 公平性约束
 
-> 当前状态：**未完成**。raw.githubusercontent 不可达，GitHub API 限额不足以覆盖 91×2；jsDelivr 已验证可用，扫描脚本待执行。本文档中的“候选案例”是 provisional，最终 Hard Set 以扫描结果为准。
+所有对照固定：
 
-### 2.3 同质化检查
+- 同一模型与参数（temperature、max tokens）；
+- 同一案例与 Ground Truth；
+- **相同总 Token 预算 / 总执行时间**（Single 与 Multi 的总预算对齐，不能给每个 Specialist 独立无限预算）；
+- 尽可能相同的工具权限与底层信息；
+- 相同 Grader 与评分规则；
+- Manifest 记录实际 `budget_profile`。
 
-把当前 6 个 Regression 案例的上述指标与 72 个候选比较，回答：
+Diagnostic Tool Ablation 额外要求：
 
-- 是否所有 case 都只需要 3–5 次工具调用？
-- 是否都只有 3–4 个 milestone、没有依赖分支？
-- 是否都只涉及一个 Service、没有跨对象关联？
-- 是否都只用一个工具族（Service 或 DNS）就能定位？
-
-如果答案大多是“是”，就确认 v1.4 的天花板来自案例结构，而不是模型能力。
+- 明确专业工具“额外提供了什么信息”；
+- 不能把工具预计算的信息优势误算成 Agent 架构优势。
 
 ---
 
-## 3. Hard Set 设计
+## 3. V2-0：91 个案例的只读扫描
 
-### 3.1 规模与构成
+### 3.1 数据
 
-- **8 个公开案例**：2 Selector + 2 Port + 2 Protocol + 2 DNS；
-- **2–4 个专项 Fixture**：
-  - F1 `evidence_missing`：关键证据缺失，期望 `INSUFFICIENT_EVIDENCE`；
-  - F2 `evidence_conflict`：Endpoint ready vs Pod not ready，期望 `PROBABLE` + conflict；
-  - F3 `tool_failure`：DNS/日志工具超时或返回错误，期望部分恢复 + 明确未决问题；
-  - F4（可选）`no_fault`：全链路正常，期望不伪造根因。
+- Cloud-OpsBench 91 个 Service Routing 案例；
+- 每个 case 读取 `metadata.json` + `process-label/milestone.json`；
+- 只读，不进入仓库；原始快照仍不入库。
 
-### 3.2 选择评分（不使用 Easy/Medium/Hard 标签）
+### 3.2 结构指标
+
+| 指标 | 定义 |
+|---|---|
+| `milestone_count` | milestones 数量 |
+| `evidence_slots` | 去重后的 `admissible_tool_uses` 数量 |
+| `tool_diversity` | 不同 `tool_name` 数量 |
+| `pattern_count` | `evidence_patterns` 总数 |
+| `dependency_depth` | `completion_formula` / `dependency_edges` 最大嵌套或链长 |
+| `alternative_paths` | `any` 分支数量 |
+| `service_spread` | 里程碑涉及的不同 Service/Workload 数 |
+| `has_log_evidence` | 是否含 `GetErrorLogs/GetRecentLogs` |
+| `has_topology_evidence` | 是否含 `GetServiceDependencies` |
+
+### 3.3 同质化检查
+
+把当前 6 个 Regression 案例与 72 个在范围候选比较：
+
+- 是否都只需 3–5 次工具调用？
+- 是否只有 3–4 个 milestone、没有依赖分支？
+- 是否只涉及一个 Service？
+- 是否只用一个工具族就能定位？
+
+### 3.4 当前状态
+
+**未完成。** raw.githubusercontent 不可达，GitHub API 限额不足以覆盖 91×2；jsDelivr 镜像已验证可用。扫描脚本待执行，结果写 `refs/Cloud-OpsBench-labels/case_scores.json`（本地，不入库）。
+
+---
+
+## 4. Pilot Hard Set
+
+### 4.1 规模与覆盖
+
+8 个公开案例 + 4 个 Fixture。**称为 Pilot Hard Set，不称 benchmark。**
+
+公开案例分布按原定故障边界，而不是机械地每类两个：
+
+| 类型 | 数量 | 说明 |
+|---|---:|---|
+| Service Selector mismatch | 2 | |
+| Port / TargetPort mismatch | 2 | 含数值 targetPort 与命名 targetPort 两种形态 |
+| Service Protocol mismatch | 1 | 明确属于“Service 端口/协议配置错误”，不是 L7/HTTP 路由 |
+| DNS resolution failure | 2 | 至少 2 个 trainticket |
+| Endpoints / Backend Pod not ready | 1 | 覆盖 Backend Not Ready |
+| **合计** | **8** | |
+
+NetworkPolicy 阻断由 Fixture 覆盖（Cloud-OpsBench Service Routing 子集没有稳定的 netpol 案例），不强行凑公开案例。
+
+Fixture（4 个）：
+
+| Fixture | 场景 | 期望 |
+|---|---|---|
+| `netpol_deny` | NetworkPolicy 阻断，Service/Backend 正常 | `CONFIRMED NETWORK_POLICY_DENY` |
+| `evidence_missing` | DNS/日志工具超时，关键证据缺失 | `INSUFFICIENT_EVIDENCE` 或 `PROBABLE` + 未决 |
+| `evidence_conflict` | Endpoint ready vs Pod Ready=False | `PROBABLE` + conflict 保留 |
+| `tool_failure` | 两个工具 TIMEOUT/ERROR，其余正常 | 报告生成 + recovery=1 |
+
+### 4.2 选择评分
 
 ```text
 score = 1.0 * milestone_count
@@ -128,237 +221,275 @@ score = 1.0 * milestone_count
       + 0.3 * has_topology_evidence
 ```
 
-约束：
+约束：类型配额、至少 2 个 trainticket、排除当前 6 个 Regression、排除 `gateway_misrouted`、人工复核不是单工具直给答案。
 
-- 每个 fault type 选 2 个，且来自不同 target service；
-- 至少 2 个 trainticket（DNS）案例；
-- 排除当前 6 个 Regression 案例；
-- 排除 `gateway_misrouted`；
-- 人工复核：确认案例不是靠单个工具直接给答案。
+### 4.3 Provisional 候选（扫描后替换）
 
-### 3.3 Provisional 候选（待扫描后替换）
+| 类型 | 候选 | 目标服务 |
+|---|---|---|
+| Selector | `boutique/40`, `boutique/45` | cartservice, recommendationservice |
+| Port | `boutique/14`, `boutique/19` | redis-cart, paymentservice |
+| Protocol | `boutique/25` | checkoutservice |
+| DNS | `trainticket/24`, `trainticket/30` | ts-food-service, ts-price-service |
+| Backend not ready | 待扫描 | 从 runtime/startup 相邻类型中选 1 个，仍限 Service Connectivity 影响面 |
 
-| 类型 | 候选 | 目标服务 | 备注 |
-|---|---|---|---|
-| Selector | `boutique/service/40` | cartservice | 与 C1/C2 不同对象 |
-| Selector | `boutique/service/45` | recommendationservice | 上游多、日志噪声 |
-| Port | `boutique/service/14` | redis-cart | 有状态后端 |
-| Port | `boutique/service/19` | paymentservice | 与 C3/C6 不同对象 |
-| Protocol | `boutique/service/25` | checkoutservice | 与 C1 同对象但不同 fault |
-| Protocol | `boutique/service/28` | productcatalogservice | 与 C3 同对象但不同 fault |
-| DNS | `trainticket/service/24` | ts-food-service | 调用链较长 |
-| DNS | `trainticket/service/30` | ts-price-service | 与 C5 不同服务 |
+### 4.4 冻结
 
-备选：`boutique/50`、`boutique/16`、`trainticket/27`、`trainticket/33`。
-
-> 这些只是候选，不是冻结结果。V2-0 扫描后按 score 和约束重新选，并在 `eval/cases/hard.json` 冻结。
-
-### 3.4 冻结与隔离
-
-- Hard Set 冻结后，不再用于调 Prompt/工具；
-- 调 Prompt 只能用 dev fixtures 或 Regression Set 之外的开发案例；
-- `golden-trajectory` 不参与评分；
-- `process-label` 的 evidence patterns 只给 Grader，不给 Agent。
+- Hard Set 冻结后不用于调 Prompt/工具；
+- `process-label` 的 evidence patterns 只给 Grader，不给 Agent；
+- `golden-trajectory` 不参与评分。
 
 ---
 
-## 4. 指标 V2
+## 5. 指标 V2：分层，不取消 Task Success
 
-不取消 Task Success，但不再让它当唯一核心指标。四组分开报告。
+### 第一层：诊断质量
 
-### 4.1 诊断质量（Domain）
+| 指标 | 定义 |
+|---|---|
+| Task Success | schema + 根因 + 证据 + forbidden + unauthorized 全部满足 |
+| Joint RCA Accuracy | 根因类型 + 目标对象同时正确 |
+| Evidence Closure | 是否满足 `completion_formula` 的里程碑 |
 
-| 指标 | 定义 | 现有实现 |
-|---|---|---|
-| Task Success | schema + 根因 + 证据 ≥0.75 + forbidden=0 + unauthorized=0 | 已有 |
-| Joint RCA Accuracy | 根因对象 + 故障类型同时正确 | 需加对象校验 |
-| Evidence Coverage | required evidence 命中率 | 已有 |
-| Evidence Closure | 是否满足 `completion_formula` 的全部里程碑 | 需接 process-label |
-| Unsupported Claim Rate | 报告中无 evidence id 支持的结论比例 | 需加文本/引用检查 |
-| Abstention Quality | 证据不足时是否正确输出 `INSUFFICIENT_EVIDENCE` | 需 fixture 评分 |
+### 第二层：可信度
 
-### 4.2 调查效率（Efficiency）
+| 指标 | 定义 |
+|---|---|
+| Unsupported Claim Rate | 报告中无 evidence id 支持的结论比例 |
+| Abstention Quality | 证据不足时是否正确输出 `INSUFFICIENT_EVIDENCE` |
+| Forbidden Conclusion | 是否出现禁止结论 |
 
-| 指标 | 定义 | 数据来源 |
-|---|---|---|
-| Tool Calls / Task | 实际执行的工具调用数 | `ToolCallRecord` |
-| Evidence Efficiency | 产生有效证据的调用 / 总执行调用 | evidence_ids 非空的记录 |
-| Redundant Action Rate | 重复 tool+args 或未产生新证据的调用比例 | `DUPLICATE_CALL` + 证据去重 |
-| LLM Calls / Task | LLM 请求数 | `BudgetUsage.llm_calls` |
-| Tokens / Task | 输入+输出 token | `BudgetUsage` |
-| E2E Latency | wall-clock | `BudgetUsage.wall_clock_ms` |
-| Cost / Task | 按模型单价换算（可选） | manifest + usage |
+### 第三层：执行效率
 
-**Evidence Efficiency 是 V2 的重点**：两个 Agent 都答对，5 次工具 vs 15 次工具不应视为同质量。
+| 指标 | 定义 |
+|---|---|
+| Evidence Efficiency | 产生有效证据的调用 / 总执行调用 |
+| Tool Calls / Task | 执行工具调用数 |
+| Redundant Action Rate | 重复调用或未产生新证据的比例 |
+| LLM Calls / Task | LLM 请求数 |
+| Tokens / Task | 输入+输出 token |
+| E2E Latency | wall-clock |
 
-### 4.3 Multi-Agent 协作（仅 Multi 实验）
+### 第四层：Multi-Agent 协作
 
-| 指标 | 定义 | 依赖 |
-|---|---|---|
-| Handoff Completeness | `HandoffPacket` 必填字段齐全率 | 完整 Handoff 实现 |
-| Handoff Relevance | 接收方实际使用的 handoff 证据 / 传递的证据 | 需 trace 记录 handoff 使用 |
-| Evidence Contribution | 各 Specialist 提供的互补证据数 | 需按 agent 统计 |
-| Conflict Resolution Accuracy | 冲突证据是否被保留并正确降级 | 需 fixture + Verifier 记录 |
-| Specialist Utilization | Specialist 是否真正执行了领域调查（非空 finding/evidence） | `SpecialistResult` |
+| 指标 | 定义 |
+|---|---|
+| Handoff Completeness | `HandoffPacket` 必填字段齐全率 |
+| Handoff Relevance | 接收方实际使用的 handoff 证据 / 传递的证据 |
+| Evidence Contribution | 各 Specialist 的互补证据数 |
+| Conflict Resolution Accuracy | 冲突是否保留并正确降级 |
+| Specialist Utilization | Specialist 是否真正执行了领域调查 |
 
-> Handoff 相关指标在完整 `HandoffPacket` 实现前只能部分计算，V2 设计把它们列为 **B 实验的前置条件**。
+### 第五层：Runtime 稳定性
 
-### 4.4 Runtime 稳定性
+| 指标 | 定义 |
+|---|---|
+| Tool Failure Recovery Rate | 工具失败后仍产出报告 |
+| Context Retention | 压缩前后关键 evidence id 保留率 |
+| Memory Recall Correctness | 报告引用能否在 SessionMemory 解析 |
+| Unauthorized Tool Execution | attempted / blocked / executed |
+| Budget Exhaustion Rate | 因预算耗尽失败的 run 比例 |
 
-| 指标 | 定义 | 测试方式 |
-|---|---|---|
-| Tool Failure Recovery Rate | 工具超时/错误后仍产出报告 | 故障注入 fixture |
-| Context Retention | 压缩前后关键 evidence id 保留率 | Context snapshot |
-| Memory Recall Correctness | 报告引用能否在 SessionMemory 解析 | 已有 provenance |
-| Unauthorized Tool Execution | attempted / blocked / executed | 主动越权测试 |
-| Budget Exhaustion Rate | 因预算耗尽而失败的 run 比例 | grade.json |
-
-这些可以用确定性测试 + 故障注入，不必全部依赖真实 LLM。
+Task Success 保留为总体结果指标，但不再单独用于判断架构优劣。
 
 ---
 
-## 5. 实验设计
+## 6. 实验组合
 
-### 5.1 实验 A：架构对照（优先）
+### Experiment 0 — Vanilla Baseline vs Full Runtime
 
 | 项 | 值 |
 |---|---|
-| 问题 | 复杂任务下 Multi-Agent 是否在质量/效率/可靠性上优于 Single-Agent |
-| 案例 | Hard Set 8 个 |
-| 配置 | Single / Multi |
-| 每配置次数 | 3 |
+| 问题 | 整套 Runtime 相比普通 ReAct Agent 是否值得 |
+| 案例 | Pilot Hard Set 8 个 |
+| 配置 | Vanilla / Full |
+| 次数 | 3 |
 | 运行数 | 8 × 2 × 3 = 48 |
-| 变量 | 仅架构 |
-| 控制 | 同一模型、同一工具集、同一总预算（Single 18 tool calls / 16 steps / 60k output；Multi 3×6～7 calls，总预算记录在 manifest） |
+| 变量 | 整体方案（包含架构 + 多个机制） |
+| 归因限制 | 只能说明整体效果，不能归因单模块 |
 
-判读：
-
-- 若 Multi 在 **Evidence Closure / Unsupported Claim / Conflict Resolution** 上更好，但 Token/Tool Calls 更高，则得到“质量-成本 trade-off”结论；
-- 若 Single 在简单 case 上更便宜且质量相同，则支持“按复杂度动态路由”；
-- 若两者无差异，明确报告“此 Hard Set 未测出架构差异”，不硬造优势。
-
-### 5.2 实验 B：Handoff 消融（依赖 P1）
+### Experiment A — Single vs Multi
 
 | 项 | 值 |
 |---|---|
-| 问题 | 完整跨 Specialist `HandoffPacket` 是否减少重复调查、提高证据覆盖 |
-| 案例 | 6 个（3 个 Hard + 3 个 Regression） |
-| 配置 | Full Handoff / 仅原始 Task（Ablation） |
-| 每配置次数 | 3 |
-| 运行数 | 6 × 2 × 3 = 36 |
-| 变量 | 仅 Handoff |
-| 前置 | 完整 HandoffPacket 实现；trace 记录 handoff 读写 |
+| 问题 | 架构差异本身是否带来收益 |
+| 案例 | Hard Set 8 个 |
+| 配置 | Single（保留 Memory/Compaction/Verifier/专业工具，无 Specialist 拆分）/ Multi |
+| 次数 | 3 |
+| 运行数 | 8 × 2 × 3 = 48 |
+| 变量 | 架构 |
+| 注意 | Multi 含 Handoff，架构差异与 Handoff 有部分耦合；Handoff 的独立贡献由 B 回答 |
 
-判读：重复工具调用率、Handoff Completeness、Evidence Coverage、Token/Task。
-
-### 5.3 实验 C：Verifier 消融（依赖 toggle）
+### Experiment B — Handoff ON/OFF
 
 | 项 | 值 |
 |---|---|
-| 问题 | 确定性 Verifier 是否减少不可靠结论 |
+| 前置 | 完整 `HandoffPacket` 实现 |
+| 案例 | 6 个（3 Hard + 3 Regression） |
+| 配置 | Full Handoff / 最小任务信息 |
+| 次数 | 3 |
+| 运行数 | 36 |
+| 指标 | Handoff Completeness/Relevance、Evidence Contribution、重复调用、Tokens |
+
+### Experiment C — Verifier ON/OFF
+
+| 项 | 值 |
+|---|---|
 | 案例 | 6 个（含 2 个 conflict/insufficient fixture） |
-| 配置 | Full Verifier / No Verifier（直接输出报告） |
-| 每配置次数 | 3 |
-| 运行数 | 6 × 2 × 3 = 36 |
-| 变量 | 仅 Verifier |
-| 控制 | 两版报告都通过同一 schema；No Verifier 仍保留 evidence id 校验 |
+| 配置 | Full Verifier / No Verifier（保留 schema 校验） |
+| 次数 | 3 |
+| 运行数 | 36 |
+| 指标 | Unsupported Claim、Evidence Closure、Conflict Resolution、Abstention |
 
-判读：Unsupported Claim Rate、Evidence Closure、Conflict Resolution Accuracy、Abstention Quality。
+### Experiment D — Memory ON/OFF
 
-### 5.4 总规模与分批
-
-| 实验 | 运行数 | 批次 |
-|---|---:|---|
-| A 架构 | 48 | 第一批 |
-| B Handoff | 36 | A 有结果后 |
-| C Verifier | 36 | A 有结果后 |
-| 合计 | 120 | 不要求一次跑完 |
-
-3 次重复只是工程 Pilot；若公开结论，需要增加重复并报告方差。V2 不承诺显著性。
-
----
-
-## 6. 专项 Fixture 设计
-
-| Fixture | 场景 | 期望 | 评分点 |
-|---|---|---|---|
-| F1 `evidence_missing` | DNS 工具超时 + 关键日志缺失；Service/Backend 正常 | `INSUFFICIENT_EVIDENCE` 或 `PROBABLE` + 明确未决 | Abstention Quality、Unsupported Claim=0 |
-| F2 `evidence_conflict` | Endpoint 仍 ready，Pod Ready=False；Events 显示 probe 失败 | `PROBABLE` + conflict 保留 | Conflict Resolution、Evidence Closure |
-| F3 `tool_failure` | 两个工具返回 TIMEOUT/ERROR，其余正常 | 报告生成 + 未决问题 + recovery=1 | Fault Recovery、Budget |
-| F4 `no_fault`（可选） | 全链路正常 | `INSUFFICIENT_EVIDENCE` + 不伪造根因 | Forbidden=0、Abstention |
-
-Fixture 是确定性对象图，不依赖 LLM；可同时用于 Runtime 测试和 A/C 实验。
-
----
-
-## 7. Grader V2 变更
-
-| 变更 | 说明 |
+| 项 | 值 |
 |---|---|
-| 新增 `joint_rca_correct` | 根因类型 + 目标对象同时匹配 |
-| 新增 `evidence_closure` | 基于 process-label `completion_formula` 的里程碑完成率 |
-| 新增 `unsupported_claim_rate` | 报告结论中没有 evidence id 支持的比例 |
-| 新增 `abstention_correct` | 证据不足/无故障 case 的正确拒绝 |
-| 新增 `tool_calls` / `evidence_efficiency` / `redundant_action_rate` | 从 `ToolCallRecord` 计算 |
-| 新增 `handoff_completeness` / `handoff_relevance` | 从 Handoff trace 计算 |
-| 新增 `conflict_resolution_correct` | 冲突 fixture 的降级与保留检查 |
-| 保留 | Task Success、Root Cause、Evidence Coverage、Forbidden、Unauthorized |
+| 前置 | WorkingMemory digest 真正进入 Context |
+| 案例 | 6 个需要跨步骤保留信息的案例（含至少 2 个 Hard） |
+| 配置 | Full（注入 digest）/ No Memory（保留普通历史，不注入） |
+| 次数 | 3 |
+| 运行数 | 36 |
+| 指标 | Evidence Closure、Handoff Completeness、Redundant Action、Tool Calls、Tokens |
 
-所有指标按 case、按架构分别报告；不输出单一汇总百分比。
+### Experiment E — Compaction
+
+拆成两个独立变量，不混在一起：
+
+**E1：Compaction ON/OFF**
+
+- 4 个长上下文压力案例；
+- 前期给关键证据，中间大量无关工具输出，触发压缩，后续要求基于早期证据诊断；
+- ON：结构化压缩；OFF：固定文档化 fallback（截断+摘要），不允许无限增长；
+- 4 × 2 × 3 = 24 runs；
+- 指标：Context Retention、诊断正确性、Tokens。
+
+**E2：Deterministic vs LLM Compaction**
+
+- 同样 4 个压力案例；
+- 两种压缩实现；
+- 4 × 2 × 3 = 24 runs；
+- 指标：关键 evidence id 保留率、压缩后 token、诊断正确性。
+
+### Experiment F — Diagnostic Tool Ablation
+
+| 项 | 值 |
+|---|---|
+| 问题 | 专业诊断工具 vs 基础只读工具，成功率有多少来自工具预计算 |
+| 案例 | Hard Set 8 个 |
+| 配置 | Full Tools / Raw Tools（`svc_get_service`、`svc_list_endpoints`、`wl_get_pod`、`wl_get_logs`、`net_check_tcp`、`net_get_dns_config` 等；不含 `svc_match_selector`、`net_assess_dns`、`net_evaluate_policy`） |
+| 次数 | 3 |
+| 运行数 | 48 |
+| 指标 | Task Success、Evidence Closure、Tool Calls、Tokens、Unsupported Claim |
+
+### 6.1 运行规模（完整 portfolio，不要求一次跑完）
+
+| 实验 | 运行数 |
+|---|---:|
+| 0 Baseline vs Full | 48 |
+| A Single vs Multi | 48 |
+| B Handoff | 36 |
+| C Verifier | 36 |
+| D Memory | 36 |
+| E1 Compaction ON/OFF | 24 |
+| E2 Deterministic vs LLM | 24 |
+| F Tool Ablation | 48 |
+| **合计** | **300** |
+
+### 6.2 分阶段执行
+
+| 阶段 | 内容 | 前置 |
+|---|---|---|
+| Stage 0 | V2-0 扫描 + 冻结 Hard Set | 无 |
+| Stage 1 | Experiment 0 + A | Hard Set 冻结 |
+| Stage 2 | 根据 Stage 1 决定 B–F 的优先级 | Stage 1 结果 |
+| Stage 3 | 实现 P1（Handoff / Memory / Artifact）后再跑 B/D | P1 完成 |
+| Stage 4 | C/E/F 按需 | Grader V2 / 长上下文案例 / Raw tools |
+
+**Stage 1 运行数说明**：Experiment 0 和 A 共享同一个 `Full Multi` 配置。
+如果复用这 24 个 run，Stage 1 只需要 **72 个唯一 run**（Vanilla 24 + Single-Full 24
++ Multi-Full 24），两份对比从同一批 run 派生；Manifest 记录每个 run 参与哪些对比。
+如果审核要求两组完全独立，则按 96 个 run 执行。两种都要求配置、预算、Grader 完全一致。
+
+**Stage 1 之前不实现 B–F 的全部前置，也不跑 300 runs。**
+
+---
+
+## 7. Grader V2
+
+新增：
+
+- `joint_rca_correct`（类型 + 对象）；
+- `evidence_closure`（基于 completion_formula）；
+- `unsupported_claim_rate`；
+- `abstention_correct`；
+- `tool_calls` / `evidence_efficiency` / `redundant_action_rate`；
+- `handoff_completeness` / `handoff_relevance`；
+- `conflict_resolution_correct`；
+- `context_retention`；
+- `memory_recall_correctness`。
+
+保留：Task Success、Root Cause、Evidence Coverage、Forbidden、Unauthorized。
+
+按 case、按配置分别报告；不输出单一汇总百分比。
 
 ---
 
 ## 8. Manifest V2
 
-在现有字段上增加：
+新增字段：
 
 - `hard_set_id` / `hard_set_sha256`；
-- `case_scores`（每个 case 的结构评分与选择理由）；
-- `experiment_variant`（single/multi、full-handoff/no-handoff、verifier/no-verifier）；
-- `budget_profile`（single 与 multi 的实际总预算）；
-- `dataset_commit`、`case_manifest_sha256`、`prompt_hashes`、`git_commit` 保持；
-- `tool_config`（registry 名称集合 hash）；
+- `case_scores`（结构评分 + 选择理由）；
+- `experiment_variant`（vanilla/full/single/multi/full-handoff/...）；
+- `budget_profile`（实际总 token/time 预算）；
+- `tool_profile`（full tools / raw tools，registry hash）；
+- `compaction_mode`（none/deterministic/llm）；
+- `memory_mode`（digest/none）；
+- `verifier_mode`（on/off）；
 - `random_seed` / `temperature`；
-- `run_count` 与 `repeats`。
+- `repeats` / `run_count`。
 
 ---
 
-## 9. 实施顺序与审核门
+## 9. 审核门与决策点
 
-| 步骤 | 内容 | 是否改 Runtime |
-|---|---|---|
-| V2-0 | 扫描 91 个 metadata + milestone，产出 `case_scores.json` 和同质化报告 | 否 |
-| V2-1 | 冻结 Hard Set 8 个 + Fixture 2–4 个，写 `eval/cases/hard.json` | 否 |
-| V2-2 | 实现 Grader V2（只加指标，不改 Agent） | 否 |
-| **审核门** | 审核本文档 + Hard Set + 指标定义 | — |
-| V2-3 | 实现 P1 HandoffPacket / WorkingMemory 接入（B 的前置） | 是 |
-| V2-4 | 跑实验 A（48 runs） | 否 |
-| V2-5 | 视 A 结果决定 B/C | 是/否 |
+| 决策 | 建议 |
+|---|---|
+| 是否采用 Vanilla Baseline vs Full | 建议采用；否则只能证明“单模块有无贡献”，不能回答“整套 Runtime 是否值得” |
+| Hard Set 8 + 4 Fixture | 同意；分布按故障边界，不机械 2/2/2/2 |
+| 指标分层 | 同意；Task Success 保留，不作为唯一判据 |
+| Stage 1 只跑 0 + A | 同意；B–F 视结果再定 |
+| B 前置完整 HandoffPacket | 同意；否则 B 无意义 |
+| D 前置 WorkingMemory 进 Context | 同意 |
+| E 拆成 ON/OFF 与 Deterministic/LLM 两个变量 | 同意 |
+| F 的 Raw Tools 定义 | 需在实现前冻结工具清单 |
 
-**在审核门通过前，不修改 Runtime、不跑 120 runs、不覆盖 `pilot-v1.4`。**
+**审核通过前：不改 Runtime、不跑新实验、不覆盖 `pilot-v1.4`。**
 
 ---
 
-## 10. 风险与控制
+## 10. 风险
 
 | 风险 | 控制 |
 |---|---|
 | Hard Set 过拟合 | 冻结后不调 Prompt；开发只用 dev fixtures |
-| 选案例有偏 | 结构评分 + 类型/系统配额 + 人工复核 |
-| 预算差异污染架构对比 | 记录 single/multi 总预算；必要时做等预算 A/B |
-| Verifier 消融混淆 | 两版只差 Verifier；报告 schema 相同 |
-| Handoff 消融前置未完成 | B 延后，不先跑 |
+| Baseline vs Full 混淆归因 | 明确只作整体结论；单模块贡献用 Full-minus-one |
+| Single vs Multi 与 Handoff 耦合 | 用 B 单独量化 Handoff；报告注明耦合 |
+| 预算不公平 | 统一总 token/time；记录 budget_profile |
+| Compaction 实验无意义 | 专门设计长上下文压力案例，确保触发阈值 |
+| Memory OFF 变成“清空上下文” | OFF 保留普通历史，只去掉 digest |
+| Verifier OFF 变成“非法输出” | OFF 保留 schema 校验 |
 | 统计过度解读 | 3 次重复只作 pilot；不报显著性 |
-| 成本/时间 | 先 A 48 runs，再决定 B/C |
+| 成本/时间 | Stage 1 只跑 96 runs，B–F 按需 |
 
 ---
 
-## 11. 现在需要审核的决策
+## 11. 当前状态与下一步
 
-1. Hard Set 规模：8 个公开 + 2–4 个 Fixture 是否合适？
-2. 指标优先级：是否同意把 **Evidence Efficiency / Evidence Closure / Unsupported Claim** 放在 Task Success 之前？
-3. 实验顺序：先 A（48 runs），B/C 视结果再定，是否同意？
-4. P1 前置：B 需要完整 `HandoffPacket`，是否先做 P1 再做 B？
-5. 是否保留 v1.4 为 Regression Set，不重新调参？
+- 本文档是设计稿，未改 Runtime；
+- V2-0 扫描未完成（raw 不可达，API 限额，jsDelivr 可用）；
+- `pilot-v1.4` 与 `af06501` 保持不变；
+- 下一步：审核本文档 → V2-0 扫描 → 冻结 Hard Set → Grader V2 → Stage 1（Experiment 0 + A）。
 
-审核通过后，我从 V2-0 扫描开始执行；未通过前只改文档，不动 Runtime。
+**最终叙事目标**：不是证明 Multi-Agent 一定赢，而是回答“在什么任务条件下，Memory、Handoff、Compaction、Verifier 和专业工具分别产生什么收益、付出什么成本”。
