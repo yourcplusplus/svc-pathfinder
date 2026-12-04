@@ -32,8 +32,8 @@
 
 | 缺口 | 事实 | 影响 |
 |---|---|---|
-| Coverage Set 原始数据 | `refs/Cloud-OpsBench-labels/` 只有 91 个 `metadata.json` + `milestone.json`；本地只有 6 个 pilot case 的 `tool_cache.json` | Stage 1 的 8 个公开案例需要先取得 `benchmark/<case>/tool_cache.json`（以及可用时的 `raw_data/k8s_states.json`） |
-| Coverage Set case manifest | `eval/v2/hard_set_candidates.json` 只有 case_id/root_cause/fault_object/结构分数，没有 runner 需要的 `required_evidence` / `expected_tools` / `forbidden_conclusions` / `acceptable_status` | 需生成并冻结 `eval/cases/hard.json`（pilot.json 同构）后才能跑 Stage 1 |
+| Coverage Set 原始数据 | `refs/Cloud-OpsBench-labels/` 只有标签；`refs/Cloud-OpsBench-hard/` 已补齐 8/8 `tool_cache.json`、8/8 `k8s_states.json`、8/8 milestone（本地，不入库） | 已解决 Stage 1 数据前置；原始数据不提交 |
+| Coverage Set case manifest | `eval/cases/hard.json` 已生成并冻结（8 cases，含 required_evidence/expected_tools/forbidden/acceptable_status），sha256 在 `eval/cases/hard.sha256` | 已解决 Stage 1 manifest 前置 |
 | v1.4 的 Handoff/Context 取证 | v1.4 运行早于 P1 与 V2 埋点；trace 只有 `llm_call` / `evidence` / `run_end`，没有 `handoff` / `context_snapshot` 事件 | v1.4 回放只能计算 Closure/Efficiency/Joint RCA/Unsupported/Memory Recall；Handoff/Context Retention 为 null，不作为 v1.4 回放失败 |
 | `Evidence.supports/contradicts` | 现有工具从未写入这两个字段（`grep` 无生产代码赋值） | V2 的支持性判断必须基于 **evidence kind + resource**，不能依赖 `supports`；conflict fixture 需要 fixture 层显式注入 `contradicts` |
 | E2E latency | 现有 `grade.json.runtime.duration_ms` 是 specialist `wall_clock_ms` 的最大值，不是端到端时间 | V2 的 `e2e_latency_ms` 需要 runner 记录 coordinator 起止时间；不改变旧字段 |
@@ -855,8 +855,9 @@ Evidence Efficiency max-min < 0.05
 | G2-2 v1.4 离线回放 | done | `eval/replay/grader-v2/pilot-v1.4/`：24/24，0 error，0 旧指标 mismatch，deterministic |
 | G2-3 trace 埋点 | done | `context_snapshot`、`handoff objective/digest`、`cited_evidence_ids`、`handoff_evidence_used`; `tests/test_grader_v2_runtime.py` |
 | G2-4 Fixture Grader | done | `src/svc_pathfinder/eval/fixture_grader.py` + `fixture_runner.py`; `eval/replay/fixtures-v2/`：6/6 passed |
-| G2-5 Runner 接入 | partial | 新 run 已有 observations/埋点；Stage 1 的 profile/manifest 接入待 Coverage Set 数据 |
-| 全量测试 | done | `108 passed` |
+| G2-5 Runner 接入 | partial | 新 run 已有 observations/埋点；Stage 1 的 profile/manifest 接入待 dry run |
+| Coverage Set 数据 | done | `refs/Cloud-OpsBench-hard` 8/8；`eval/cases/hard.json` + `hard.sha256`；原始数据不入库 |
+| 全量测试 | done | `109 passed` |
 | Stage 1 dry run | not started | 等 Coverage Set 数据与 `eval/cases/hard.json` |
 
 设计审核门：

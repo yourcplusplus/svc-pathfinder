@@ -263,9 +263,13 @@ pods 族加入 wl_get_pod
 ## 7. Coverage Set 数据状态
 
 - 原始数据只放 `refs/`，不入库。
-- 当前 `/home/haoliang26/projects/refs/Cloud-OpsBench-hard` 为部分下载：5/8 `tool_cache.json`、5/8 `k8s_states.json`、5/8 milestone；上一轮拉取在完成前被取消。
-- 仓库只应提交 `eval/cases/hard.json` + 对应 `sha256`；不得提交 `tool_cache.json` / `k8s_states.json`。
-- `eval/cases/hard.json` 在口径确认后生成；本轮未生成，避免把未确认的 required evidence 定义写死。
+- `/home/haoliang26/projects/refs/Cloud-OpsBench-hard` 已补齐：8/8 `tool_cache.json`、8/8 `k8s_states.json`、8/8 milestone、8/8 metadata。
+- 仓库只提交：
+  - `eval/cases/hard.json`（8 cases；required evidence / expected tools / forbidden / acceptable status）；
+  - `eval/cases/hard.sha256`；
+  - `eval/v2/hard_set_hashes.json`（每个 case 的 metadata/tool_cache/k8s_states/label sha256）。
+- 不提交 `tool_cache.json` / `k8s_states.json` / 原始 snapshot。
+- `hard.json` 已用 runner 的 `build_task` / `build_backend` 对 8 个 case 做静态加载校验；未跑模型、未跑 Stage 1。
 
 ---
 
@@ -316,7 +320,7 @@ eval/replay/fixtures-v2/comparison_before_after.json   # 6/6 → 6/6
 
 ```text
 $ .venv/bin/python -m pytest -q
-108 passed
+109 passed
 ```
 
 新增/更新：

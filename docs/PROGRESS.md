@@ -18,7 +18,7 @@ Last updated: 2026-12-04
 
 ```text
 $ .venv/bin/python -m pytest -q
-108 passed
+109 passed
 ```
 
 ## V2 / P1 / B1 status
@@ -35,7 +35,8 @@ $ .venv/bin/python -m pytest -q
 | Grader V2 | done | `eval/grader_v2.py`, `eval/fixture_grader.py`, `docs/GRADER_V2_DESIGN.md`; required/minimal/process closure; `tests/test_grader_v2.py` |
 | v1.4 offline replay | done | `eval/replay/grader-v2/pilot-v1.4/`：24/24，0 error，0 old-metric mismatch；required 21/24，minimal 24/24，process 18/24 |
 | Fixture V2 | done | `eval/replay/fixtures-v2/`：6/6 passed，ScriptedLLM through normal AgentLoop |
-| Stage 1 dry run + 72 runs | pending | requires Coverage Set data + `eval/cases/hard.json` |
+| Coverage Set 数据 | done | `refs/Cloud-OpsBench-hard` 8/8；`eval/cases/hard.json` + `hard.sha256`；原始数据不入库 |
+| Stage 1 dry run + 72 runs | pending | dry run (1 case × 3 Profiles) next |
 
 ## Runtime fixes applied after the first real runs
 

@@ -29,7 +29,7 @@ polish (P1/P2 below) is **not** complete; optional Phases 5–6 are not counted.
 
 ## What is validated
 
-- **108 deterministic tests** pass (`pytest -q`), including 6 real Cloud-OpsBench
+- **109 deterministic tests** pass (`pytest -q`), including 6 real Cloud-OpsBench
   snapshots driven by a deterministic oracle through the whole pipeline.
 - **24/24 real model runs** (`pilot-v1.4`, DeepSeek `deepseek-chat`):
   - every case Multi and Single: 3/3 Task Success (C1, C5 paired; C2–C4, C6 Multi)
@@ -56,13 +56,14 @@ polish (P1/P2 below) is **not** complete; optional Phases 5–6 are not counted.
 2. **B1 Badcase Registry implemented** (`eval/badcases`, `scripts/badcase.py`):
    - 8 historical seeds; 6 `REGRESSION_VERIFIED`, 2 `FIXED` (contract-only);
    - report: `docs/BADCASE_REPORT.md`.
-3. **Grader V2 implemented and validated** (108 tests):
+3. **Grader V2 implemented and validated** (109 tests):
    - design: `docs/GRADER_V2_DESIGN.md` (6 decisions frozen);
    - code: `eval/grader_v2.py`, `eval/fixture_grader.py`, `eval/replay_v14.py`;
    - v1.4 replay: `eval/replay/grader-v2/pilot-v1.4/` — 24/24, 0 old-metric mismatch;
    - Fixtures: `eval/replay/fixtures-v2/` — 6/6 passed.
-4. **Next:** Coverage Set data + `eval/cases/hard.json` → Stage 1 dry run
-   (1 case × 3 Profiles) → Stage 1 72 runs.
+4. **Coverage Set data ready** (`refs/Cloud-OpsBench-hard`, 8/8; raw not committed):
+   - `eval/cases/hard.json` + `eval/cases/hard.sha256` + `eval/v2/hard_set_hashes.json`.
+   - **Next:** Stage 1 dry run (1 case × 3 Profiles) → Stage 1 72 runs.
 5. P2 runtime: explicit tool_call/decision/compaction trace events,
    Compaction Retention metric, LLM triage/plan, parallel specialist fan-out.
 6. Optional Phase 5 ReflectRAG, Phase 6 Kind.

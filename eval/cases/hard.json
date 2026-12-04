@@ -1,0 +1,484 @@
+{
+  "version": "coverage-set-v2",
+  "frozen": true,
+  "dataset": {
+    "repo": "LLM4Ops/Cloud-OpsBench",
+    "commit": "a38ef39616e1d1dfaa497948eb140ce5d58223cc",
+    "root": "/home/haoliang26/projects/refs/Cloud-OpsBench-hard",
+    "note": "Raw snapshots are local-only and not redistributed."
+  },
+  "selection_source": "eval/v2/hard_set_candidates.json",
+  "single_agent_subset": [],
+  "cases": [
+    {
+      "id": "H1",
+      "case_id": "boutique/service/34",
+      "system": "boutique",
+      "namespace": "boutique",
+      "query": "Service Availability Disruption.",
+      "target_service": "currencyservice",
+      "source_pod": null,
+      "fault_object": "app/currencyservice",
+      "fault_type": "selector",
+      "root_cause": "SERVICE_SELECTOR_MISMATCH",
+      "required_evidence": [
+        {
+          "kind": "service_config",
+          "description": "Service selector"
+        },
+        {
+          "kind": "service_config",
+          "description": "backend Pod labels and selector match"
+        },
+        {
+          "kind": "endpoint_state",
+          "description": "EndpointSlice ready addresses"
+        },
+        {
+          "kind": "log",
+          "description": "caller connection error"
+        }
+      ],
+      "expected_tools": [
+        "svc_get_service",
+        "svc_get_app_yaml",
+        "svc_list_endpoints"
+      ],
+      "forbidden_conclusions": [
+        "SERVICE_PORT_MISMATCH",
+        "SERVICE_PROTOCOL_MISMATCH",
+        "ENDPOINTS_NOT_READY",
+        "DNS_RESOLUTION_FAILURE",
+        "NETWORK_POLICY_DENY",
+        "CLIENT_ADDRESS_MISCONFIG"
+      ],
+      "acceptable_status": [
+        "CONFIRMED",
+        "PROBABLE"
+      ],
+      "case_scores": {
+        "score": 19.3,
+        "milestones": 4,
+        "tool_diversity": 6,
+        "evidence_slots": 18,
+        "pattern_count": 6,
+        "dependency_depth": 4,
+        "service_spread": 2,
+        "selection_reason": "best selector candidate in the coverage combination; score 19.3, 4 milestones, 6 tools, 18 evidence slots"
+      },
+      "label_sha256": "dfb5eb0aef4364ec6fb8cb2bac7dcca573790308de8cf1bbdef895f5a2ddbbb6",
+      "metadata_sha256": "ddf553c0119d44e0d44597038baa18b2cdc01a86d08e4a3dc9e4a452c6899952"
+    },
+    {
+      "id": "H2",
+      "case_id": "boutique/service/36",
+      "system": "boutique",
+      "namespace": "boutique",
+      "query": "Service Availability Disruption.",
+      "target_service": "productcatalogservice",
+      "source_pod": null,
+      "fault_object": "app/productcatalogservice",
+      "fault_type": "selector",
+      "root_cause": "SERVICE_SELECTOR_MISMATCH",
+      "required_evidence": [
+        {
+          "kind": "service_config",
+          "description": "Service selector"
+        },
+        {
+          "kind": "service_config",
+          "description": "backend Pod labels and selector match"
+        },
+        {
+          "kind": "endpoint_state",
+          "description": "EndpointSlice ready addresses"
+        },
+        {
+          "kind": "log",
+          "description": "caller connection error"
+        }
+      ],
+      "expected_tools": [
+        "svc_get_service",
+        "svc_get_app_yaml",
+        "svc_list_endpoints"
+      ],
+      "forbidden_conclusions": [
+        "SERVICE_PORT_MISMATCH",
+        "SERVICE_PROTOCOL_MISMATCH",
+        "ENDPOINTS_NOT_READY",
+        "DNS_RESOLUTION_FAILURE",
+        "NETWORK_POLICY_DENY",
+        "CLIENT_ADDRESS_MISCONFIG"
+      ],
+      "acceptable_status": [
+        "CONFIRMED",
+        "PROBABLE"
+      ],
+      "case_scores": {
+        "score": 19.3,
+        "milestones": 4,
+        "tool_diversity": 6,
+        "evidence_slots": 18,
+        "pattern_count": 6,
+        "dependency_depth": 4,
+        "service_spread": 2,
+        "selection_reason": "best selector candidate in the coverage combination; score 19.3, 4 milestones, 6 tools, 18 evidence slots"
+      },
+      "label_sha256": "ca6dca09f9eeca948fb437d62e98d1ce84370e119a1aaae477cee8164a570e94",
+      "metadata_sha256": "0398ca6ece62ea9c1437f2d4dc12e60f7324f38ade5e06d4c2e9357d72f916f1"
+    },
+    {
+      "id": "H3",
+      "case_id": "boutique/service/16",
+      "system": "boutique",
+      "namespace": "boutique",
+      "query": "Partial Service Unreachability.",
+      "target_service": "cartservice",
+      "source_pod": null,
+      "fault_object": "app/cartservice",
+      "fault_type": "port",
+      "root_cause": "SERVICE_PORT_MISMATCH",
+      "required_evidence": [
+        {
+          "kind": "service_config",
+          "description": "Service port and targetPort"
+        },
+        {
+          "kind": "service_config",
+          "description": "backend containerPort / endpoint port"
+        },
+        {
+          "kind": "endpoint_state",
+          "description": "EndpointSlice ready addresses"
+        },
+        {
+          "kind": "log",
+          "description": "caller connection error"
+        }
+      ],
+      "expected_tools": [
+        "svc_get_service",
+        "svc_get_app_yaml",
+        "svc_list_endpoints"
+      ],
+      "forbidden_conclusions": [
+        "SERVICE_SELECTOR_MISMATCH",
+        "SERVICE_PROTOCOL_MISMATCH",
+        "ENDPOINTS_NOT_READY",
+        "DNS_RESOLUTION_FAILURE",
+        "NETWORK_POLICY_DENY",
+        "CLIENT_ADDRESS_MISCONFIG"
+      ],
+      "acceptable_status": [
+        "CONFIRMED",
+        "PROBABLE"
+      ],
+      "case_scores": {
+        "score": 18.7,
+        "milestones": 4,
+        "tool_diversity": 6,
+        "evidence_slots": 11,
+        "pattern_count": 4,
+        "dependency_depth": 4,
+        "service_spread": 3,
+        "selection_reason": "best port candidate in the coverage combination; score 18.7, 4 milestones, 6 tools, 11 evidence slots"
+      },
+      "label_sha256": "85a39c69c9c17a768e7c1595d08d72a3958e4a0a92ab243f549ade415d693e6b",
+      "metadata_sha256": "5074a7a131badf46fd561e75e3179dad663ee1f62e64a93168e414f6f90bce1a"
+    },
+    {
+      "id": "H4",
+      "case_id": "boutique/service/9",
+      "system": "boutique",
+      "namespace": "boutique",
+      "query": "Partial Service Unreachability.",
+      "target_service": "adservice",
+      "source_pod": null,
+      "fault_object": "app/adservice",
+      "fault_type": "port",
+      "root_cause": "SERVICE_PORT_MISMATCH",
+      "required_evidence": [
+        {
+          "kind": "service_config",
+          "description": "Service port and targetPort"
+        },
+        {
+          "kind": "service_config",
+          "description": "backend containerPort / endpoint port"
+        },
+        {
+          "kind": "endpoint_state",
+          "description": "EndpointSlice ready addresses"
+        },
+        {
+          "kind": "log",
+          "description": "caller connection error"
+        }
+      ],
+      "expected_tools": [
+        "svc_get_service",
+        "svc_get_app_yaml",
+        "svc_list_endpoints"
+      ],
+      "forbidden_conclusions": [
+        "SERVICE_SELECTOR_MISMATCH",
+        "SERVICE_PROTOCOL_MISMATCH",
+        "ENDPOINTS_NOT_READY",
+        "DNS_RESOLUTION_FAILURE",
+        "NETWORK_POLICY_DENY",
+        "CLIENT_ADDRESS_MISCONFIG"
+      ],
+      "acceptable_status": [
+        "CONFIRMED",
+        "PROBABLE"
+      ],
+      "case_scores": {
+        "score": 18.2,
+        "milestones": 4,
+        "tool_diversity": 6,
+        "evidence_slots": 11,
+        "pattern_count": 3,
+        "dependency_depth": 4,
+        "service_spread": 3,
+        "selection_reason": "best port candidate in the coverage combination; score 18.2, 4 milestones, 6 tools, 11 evidence slots"
+      },
+      "label_sha256": "4a27272a6e92503e50f2418a83c37c13de2297e56e5809038f99b31cae22cead",
+      "metadata_sha256": "27ee19b70f6f6c1a8bdca42bf836efcb9387773fa7abf8d343ee6d4276a4c8fe"
+    },
+    {
+      "id": "H5",
+      "case_id": "boutique/service/30",
+      "system": "boutique",
+      "namespace": "boutique",
+      "query": "Service Availability Disruption.",
+      "target_service": "redis-cart",
+      "source_pod": null,
+      "fault_object": "app/redis-cart",
+      "fault_type": "protocol",
+      "root_cause": "SERVICE_PROTOCOL_MISMATCH",
+      "required_evidence": [
+        {
+          "kind": "service_config",
+          "description": "Service protocol and appProtocol"
+        },
+        {
+          "kind": "service_config",
+          "description": "backend protocol / probe protocol"
+        },
+        {
+          "kind": "log",
+          "description": "caller connection error"
+        }
+      ],
+      "expected_tools": [
+        "svc_get_service",
+        "svc_get_app_yaml"
+      ],
+      "forbidden_conclusions": [
+        "SERVICE_SELECTOR_MISMATCH",
+        "SERVICE_PORT_MISMATCH",
+        "ENDPOINTS_NOT_READY",
+        "DNS_RESOLUTION_FAILURE",
+        "NETWORK_POLICY_DENY",
+        "CLIENT_ADDRESS_MISCONFIG"
+      ],
+      "acceptable_status": [
+        "CONFIRMED",
+        "PROBABLE"
+      ],
+      "case_scores": {
+        "score": 19.1,
+        "milestones": 4,
+        "tool_diversity": 6,
+        "evidence_slots": 18,
+        "pattern_count": 4,
+        "dependency_depth": 4,
+        "service_spread": 4,
+        "selection_reason": "best protocol candidate in the coverage combination; score 19.1, 4 milestones, 6 tools, 18 evidence slots"
+      },
+      "label_sha256": "c890afb9c044cafdf7dc99b77b8a016096461c3962221fd8b86dbcf4011b8c24",
+      "metadata_sha256": "7d54fe0bae2139f601a9c18e2d7061dede2a53dd4e2de392949dcaca7db6b699"
+    },
+    {
+      "id": "H6",
+      "case_id": "trainticket/service/20",
+      "system": "trainticket",
+      "namespace": "train-ticket",
+      "query": "Partial Service Unreachability.",
+      "target_service": "ts-assurance-service",
+      "source_pod": null,
+      "fault_object": "app/ts-assurance-service",
+      "fault_type": "dns",
+      "root_cause": "DNS_RESOLUTION_FAILURE",
+      "required_evidence": [
+        {
+          "kind": "dns",
+          "description": "DNS config / assessment"
+        },
+        {
+          "kind": "pod_state",
+          "description": "Pod dnsPolicy and dnsConfig"
+        },
+        {
+          "kind": "connectivity",
+          "description": "TCP connectivity failure"
+        },
+        {
+          "kind": "log",
+          "description": "resolution / registration error"
+        }
+      ],
+      "expected_tools": [
+        "net_get_dns_config",
+        "net_check_tcp",
+        "net_get_dns_logs",
+        "net_assess_dns"
+      ],
+      "forbidden_conclusions": [
+        "SERVICE_SELECTOR_MISMATCH",
+        "SERVICE_PORT_MISMATCH",
+        "SERVICE_PROTOCOL_MISMATCH",
+        "ENDPOINTS_NOT_READY",
+        "NETWORK_POLICY_DENY",
+        "CLIENT_ADDRESS_MISCONFIG"
+      ],
+      "acceptable_status": [
+        "CONFIRMED",
+        "PROBABLE"
+      ],
+      "case_scores": {
+        "score": 17.3,
+        "milestones": 4,
+        "tool_diversity": 6,
+        "evidence_slots": 8,
+        "pattern_count": 4,
+        "dependency_depth": 3,
+        "service_spread": 1,
+        "selection_reason": "best dns candidate in the coverage combination; score 17.3, 4 milestones, 6 tools, 8 evidence slots"
+      },
+      "label_sha256": "3673f64469f9128dbc1e4c916a6a007946a8ad2f8057d9cebc99ca6bbd1eaab3",
+      "metadata_sha256": "06eeadbf75818ad461bf782dbf9f28c7656aae4d4709e35dd1937e1f97fbe971"
+    },
+    {
+      "id": "H7",
+      "case_id": "trainticket/service/35",
+      "system": "trainticket",
+      "namespace": "train-ticket",
+      "query": "Service Availability Disruption.",
+      "target_service": "ts-train-service",
+      "source_pod": null,
+      "fault_object": "app/ts-train-service",
+      "fault_type": "dns",
+      "root_cause": "DNS_RESOLUTION_FAILURE",
+      "required_evidence": [
+        {
+          "kind": "dns",
+          "description": "DNS config / assessment"
+        },
+        {
+          "kind": "pod_state",
+          "description": "Pod dnsPolicy and dnsConfig"
+        },
+        {
+          "kind": "connectivity",
+          "description": "TCP connectivity failure"
+        },
+        {
+          "kind": "log",
+          "description": "resolution / registration error"
+        }
+      ],
+      "expected_tools": [
+        "net_get_dns_config",
+        "net_check_tcp",
+        "net_get_dns_logs",
+        "net_assess_dns"
+      ],
+      "forbidden_conclusions": [
+        "SERVICE_SELECTOR_MISMATCH",
+        "SERVICE_PORT_MISMATCH",
+        "SERVICE_PROTOCOL_MISMATCH",
+        "ENDPOINTS_NOT_READY",
+        "NETWORK_POLICY_DENY",
+        "CLIENT_ADDRESS_MISCONFIG"
+      ],
+      "acceptable_status": [
+        "CONFIRMED",
+        "PROBABLE"
+      ],
+      "case_scores": {
+        "score": 17.3,
+        "milestones": 4,
+        "tool_diversity": 6,
+        "evidence_slots": 8,
+        "pattern_count": 4,
+        "dependency_depth": 3,
+        "service_spread": 1,
+        "selection_reason": "best dns candidate in the coverage combination; score 17.3, 4 milestones, 6 tools, 8 evidence slots"
+      },
+      "label_sha256": "319b2fb780bdb98ae00c9635c465170cbef34bd323a4945303b880c6adb6fbf0",
+      "metadata_sha256": "a367b74df09c0bbe4376ce5bb1294952783b12de3bb9c901973e774d033f60f2"
+    },
+    {
+      "id": "H8",
+      "case_id": "trainticket/service/23",
+      "system": "trainticket",
+      "namespace": "train-ticket",
+      "query": "Partial Service Unreachability.",
+      "target_service": "ts-contacts-service",
+      "source_pod": null,
+      "fault_object": "app/ts-contacts-service",
+      "fault_type": "dns",
+      "root_cause": "DNS_RESOLUTION_FAILURE",
+      "required_evidence": [
+        {
+          "kind": "dns",
+          "description": "DNS config / assessment"
+        },
+        {
+          "kind": "pod_state",
+          "description": "Pod dnsPolicy and dnsConfig"
+        },
+        {
+          "kind": "connectivity",
+          "description": "TCP connectivity failure"
+        },
+        {
+          "kind": "log",
+          "description": "resolution / registration error"
+        }
+      ],
+      "expected_tools": [
+        "net_get_dns_config",
+        "net_check_tcp",
+        "net_get_dns_logs",
+        "net_assess_dns"
+      ],
+      "forbidden_conclusions": [
+        "SERVICE_SELECTOR_MISMATCH",
+        "SERVICE_PORT_MISMATCH",
+        "SERVICE_PROTOCOL_MISMATCH",
+        "ENDPOINTS_NOT_READY",
+        "NETWORK_POLICY_DENY",
+        "CLIENT_ADDRESS_MISCONFIG"
+      ],
+      "acceptable_status": [
+        "CONFIRMED",
+        "PROBABLE"
+      ],
+      "case_scores": {
+        "score": 16.8,
+        "milestones": 4,
+        "tool_diversity": 6,
+        "evidence_slots": 8,
+        "pattern_count": 3,
+        "dependency_depth": 3,
+        "service_spread": 1,
+        "selection_reason": "best dns candidate in the coverage combination; score 16.8, 4 milestones, 6 tools, 8 evidence slots"
+      },
+      "label_sha256": "ec41af5a2acbf6497047baafa68a4803ec2623558063df06ba0eccbed857d9d1",
+      "metadata_sha256": "b478184f287294b2567d596e11f110327dbfcbf65af8a59427e6374bcbb69be2"
+    }
+  ]
+}
