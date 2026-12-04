@@ -28,6 +28,7 @@ from svc_pathfinder.runtime.memory import (
 from svc_pathfinder.runtime.profiles import Profile
 from svc_pathfinder.runtime.schema import (
     AgentStatus,
+    BudgetUsage,
     Contradiction,
     Finding,
     RootCauseCategory,
@@ -116,6 +117,17 @@ def parse_final(content: str) -> SpecialistFinal:
     return SpecialistFinal.model_validate(json.loads(_strip_fences(content)))
 
 
+def _budget_delta(start: BudgetUsage, end: BudgetUsage) -> BudgetUsage:
+    return BudgetUsage(
+        steps=end.steps - start.steps,
+        tool_calls=end.tool_calls - start.tool_calls,
+        input_tokens=end.input_tokens - start.input_tokens,
+        output_tokens=end.output_tokens - start.output_tokens,
+        llm_calls=end.llm_calls - start.llm_calls,
+        wall_clock_ms=end.wall_clock_ms - start.wall_clock_ms,
+    )
+
+
 class AgentLoop:
     def __init__(
         self,
@@ -127,6 +139,7 @@ class AgentLoop:
         session: SessionMemory | None = None,
         profile: Profile | None = None,
         artifact_store: ArtifactStore | None = None,
+        shared_budget: RunBudget | None = None,
     ) -> None:
         self.llm = llm
         self.backend = backend
@@ -135,25 +148,33 @@ class AgentLoop:
         self.session = session or SessionMemory()
         self.profile = profile
         self.artifact_store = artifact_store or ArtifactStore(self.config.artifacts_dir)
+        self.shared_budget = shared_budget
 
     async def run(self, task: SpecialistTask, spec: AgentSpec) -> SpecialistResult:
         if self.profile is not None and self.profile.is_single:
             max_steps = self.profile.max_steps
-            max_tool_calls = self.profile.max_tool_calls
-            max_input_tokens = self.profile.max_total_input_tokens
-            max_output_tokens = self.profile.max_total_output_tokens
         else:
             max_steps = spec.max_steps
-            max_tool_calls = spec.max_tool_calls
-            max_input_tokens = self.config.max_total_input_tokens
-            max_output_tokens = self.config.max_total_output_tokens
-        budget = RunBudget(
-            max_steps=max_steps,
-            max_tool_calls=max_tool_calls,
-            max_input_tokens=max_input_tokens,
-            max_output_tokens=max_output_tokens,
-            wall_clock_seconds=self.config.wall_clock_seconds,
-        )
+        if self.shared_budget is not None:
+            budget = self.shared_budget
+            start_usage = budget.snapshot()
+        else:
+            if self.profile is not None and self.profile.is_single:
+                max_tool_calls = self.profile.max_tool_calls
+                max_input_tokens = self.profile.max_total_input_tokens
+                max_output_tokens = self.profile.max_total_output_tokens
+            else:
+                max_tool_calls = spec.max_tool_calls
+                max_input_tokens = self.config.max_total_input_tokens
+                max_output_tokens = self.config.max_total_output_tokens
+            budget = RunBudget(
+                max_steps=max_steps,
+                max_tool_calls=max_tool_calls,
+                max_input_tokens=max_input_tokens,
+                max_output_tokens=max_output_tokens,
+                wall_clock_seconds=self.config.wall_clock_seconds,
+            )
+            start_usage = None
         counters = GuardCounters()
         guard = ToolGuard(
             CapabilityRegistry({spec.name: spec.allowed_tools}),
@@ -199,11 +220,13 @@ class AgentLoop:
             },
         )
 
-        for step in range(budget.max_steps):
+        steps_taken = 0
+        for step in range(max_steps):
             if budget.exhausted_reason():
                 error = budget.exhausted_reason()
                 break
             budget.note_step()
+            steps_taken += 1
             bundle = assembler.build(
                 system_prompt=spec.system_prompt,
                 task_text=task_to_text(task),
@@ -238,11 +261,11 @@ class AgentLoop:
                 },
                 evidence_ids=snapshot.kept_evidence_ids,
             )
-            tool_choice = "none" if force_final or step == budget.max_steps - 1 else "auto"
+            tool_choice = "none" if force_final or step == max_steps - 1 else "auto"
             tools = self.registry.schemas(spec.allowed_tools) if tool_choice == "auto" else []
             try:
                 response = await self.llm.complete(bundle.messages, tools, tool_choice)
-            except Exception as exc:
+            except Exception as exc:  # noqa: BLE001 - LLM failures become run errors
                 error = f"LLM_ERROR: {type(exc).__name__}: {exc}"
                 self.session.append("error", spec.name, {"error": error})
                 break
@@ -263,7 +286,7 @@ class AgentLoop:
                     final = parse_final(response.content)
                     break
                 except (json.JSONDecodeError, ValidationError, IndexError) as exc:
-                    if repair_attempts < 1 and budget.usage.steps < budget.max_steps:
+                    if repair_attempts < 1 and step + 1 < max_steps:
                         repair_attempts += 1
                         self.session.append(
                             "repair", spec.name, {"reason": str(exc)[:200]}
@@ -352,7 +375,7 @@ class AgentLoop:
         if final is None and error is None:
             error = (
                 "STEP_BUDGET_EXHAUSTED"
-                if budget.usage.steps >= budget.max_steps
+                if steps_taken >= max_steps
                 else "NO_FINAL_ANSWER"
             )
 
@@ -402,6 +425,12 @@ class AgentLoop:
             evidence_ids=store.ids(),
         )
 
+        end_usage = budget.snapshot()
+        result_budget = (
+            _budget_delta(start_usage, end_usage)
+            if start_usage is not None
+            else end_usage
+        )
         result = SpecialistResult(
             agent=spec.name,
             status=status,
@@ -412,7 +441,7 @@ class AgentLoop:
             tool_calls=tool_records,
             observations=observations,
             handoff=handoff,
-            budget_used=budget.snapshot(),
+            budget_used=result_budget,
             error=error,
         )
         cited_evidence_ids = sorted(
@@ -432,6 +461,7 @@ class AgentLoop:
                 "context_snapshots": snapshots,
                 "cited_evidence_ids": cited_evidence_ids,
                 "handoff_evidence_used": handoff_evidence_used,
+                "budget_used": result_budget.model_dump(),
             },
             evidence_ids=store.ids(),
         )

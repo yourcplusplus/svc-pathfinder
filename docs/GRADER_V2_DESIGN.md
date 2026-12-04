@@ -855,10 +855,10 @@ Evidence Efficiency max-min < 0.05
 | G2-2 v1.4 离线回放 | done | `eval/replay/grader-v2/pilot-v1.4/`：24/24，0 error，0 旧指标 mismatch，deterministic |
 | G2-3 trace 埋点 | done | `context_snapshot`、`handoff objective/digest`、`cited_evidence_ids`、`handoff_evidence_used`; `tests/test_grader_v2_runtime.py` |
 | G2-4 Fixture Grader | done | `src/svc_pathfinder/eval/fixture_grader.py` + `fixture_runner.py`; `eval/replay/fixtures-v2/`：6/6 passed |
-| G2-5 Runner 接入 | partial | 新 run 已有 observations/埋点；dry run 已输出 profile/manifest/grade，但总预算公平性未通过 |
+| G2-5 Runner 接入 | done (dry run) | shared task budget 200k/40k/18/90s；manifest `budget_scope=task` + total used |
 | Coverage Set 数据 | done | `refs/Cloud-OpsBench-hard` 8/8；`eval/cases/hard.json` + `hard.sha256`；原始数据不入库 |
-| 全量测试 | done | `109 passed` |
-| Stage 1 dry run | executed, blocked | `eval/replay/dry-run-v2/`：1 case × 3 Profiles；config/manifest/trace/grader 通过；总预算不一致（200k/40k vs 600k/120k） |
+| 全量测试 | done | `113 passed` |
+| Stage 1 dry run | done | `eval/replay/dry-run-v2/`：1 case × 3 Profiles；flags/manifest/trace/handoff/grader/budget 全通过；multi 本轮 joint RCA=0 已记录 |
 
 设计审核门：
 

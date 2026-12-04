@@ -4,8 +4,8 @@
   "case_key": "C5",
   "architecture": "multi",
   "domain": {
-    "root_cause_correct": 1,
-    "task_success": 1,
+    "root_cause_correct": 0,
+    "task_success": 0,
     "evidence_coverage": 1.0,
     "forbidden_conclusion": 0,
     "tool_selection": 1.0,
@@ -21,12 +21,12 @@
       "executed": 0
     },
     "recovery": 1,
-    "tokens": 46919,
-    "llm_calls": 13,
-    "duration_ms": 12342
+    "tokens": 41368,
+    "llm_calls": 12,
+    "duration_ms": 8739
   },
   "report_status": "CONFIRMED",
-  "failure_class": null,
+  "failure_class": "DOMAIN_WRONG_ROOT_CAUSE",
   "grader_version": 2,
   "profile": "full_multi",
   "domain_v2": {
@@ -36,13 +36,13 @@
     "process_milestone_closure": 1,
     "evidence_closure": 1,
     "milestone_coverage": 1.0,
-    "joint_rca_correct": 1,
+    "joint_rca_correct": 0,
     "target_correct": 1,
     "unsupported_claim_rate": 0.0,
     "abstention_correct": null
   },
   "runtime_v2": {
-    "evidence_efficiency": 0.786,
+    "evidence_efficiency": 0.812,
     "handoff_completeness": 1.0,
     "handoff_relevance": 0.0,
     "handoff_events": 2,
@@ -63,7 +63,7 @@
         "M0": {
           "call_index": 5,
           "agent": "backend_workload",
-          "tool": "wl_list_pods",
+          "tool": "wl_get_pod",
           "evidence_ids": [
             "ev-backend_workload-001"
           ]
@@ -77,19 +77,19 @@
           ]
         },
         "M2": {
-          "call_index": 9,
+          "call_index": 8,
           "agent": "backend_workload",
           "tool": "wl_get_logs",
           "evidence_ids": [
-            "ev-backend_workload-005"
+            "ev-backend_workload-004"
           ]
         },
         "M3": {
-          "call_index": 3,
+          "call_index": 4,
           "agent": "service_config",
           "tool": "svc_get_app_yaml",
           "evidence_ids": [
-            "ev-service_config-003"
+            "ev-service_config-004"
           ]
         }
       },
@@ -109,8 +109,10 @@
       "required_evidence_cited": {
         "connectivity": 1,
         "dns": 2,
-        "log": 2,
-        "pod_state": 4
+        "endpoint_state": 1,
+        "log": 3,
+        "pod_state": 3,
+        "service_config": 3
       },
       "required_evidence_source": "case_manifest",
       "null_reason": null,
@@ -119,15 +121,17 @@
       "minimal_evidence_missing": []
     },
     "efficiency": {
-      "evidence_efficiency": 0.786,
-      "executed_calls": 14,
-      "effective_calls": 11,
+      "evidence_efficiency": 0.812,
+      "executed_calls": 16,
+      "effective_calls": 13,
       "effective_call_indices": [
+        1,
         2,
         3,
+        4,
         5,
         6,
-        7,
+        8,
         9,
         10,
         11,
@@ -138,8 +142,8 @@
       "null_reason": null
     },
     "joint_rca": {
-      "joint_rca_correct": 1,
-      "category_correct": 1,
+      "joint_rca_correct": 0,
+      "category_correct": 0,
       "target_correct": 1,
       "expected_category": "DNS_RESOLUTION_FAILURE",
       "expected_target": "ts-basic-service",
@@ -147,7 +151,7 @@
     },
     "unsupported_claims": {
       "unsupported_claim_rate": 0.0,
-      "claim_count": 11,
+      "claim_count": 15,
       "unsupported_claim_count": 0,
       "unsupported_claims": [],
       "semantic_scope": "structured_only",
@@ -166,10 +170,10 @@
     },
     "memory_recall": {
       "memory_recall_correctness": 1.0,
-      "cited_evidence_count": 9,
-      "resolvable_evidence_count": 9,
+      "cited_evidence_count": 13,
+      "resolvable_evidence_count": 13,
       "null_reason": null
     }
   },
-  "failure_class_v2": null
+  "failure_class_v2": "DOMAIN_JOINT_RCA_WRONG"
 }

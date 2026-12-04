@@ -170,6 +170,12 @@ Full - Professional Tools
 - 相同 Grader 与评分规则；
 - Manifest 记录实际 `budget_profile`。
 
+**实现状态（2026-12-04）**：`full_multi` 使用 Coordinator 持有的共享 `RunBudget`：
+200k input / 40k output / 18 tool calls / 90s（`budget_scope=task`）；
+Specialist 只保留自己的 `max_steps`，token/tool 消耗从共享预算扣，不能重置。
+Single/Vanilla 使用同一组 task 总预算；manifest 记录 `budget_profile` 和 `budget_used`。
+`pilot-v1.4` 不使用该共享预算，历史结果不变。
+
 Diagnostic Tool Ablation 额外要求：
 
 - 明确专业工具“额外提供了什么信息”；

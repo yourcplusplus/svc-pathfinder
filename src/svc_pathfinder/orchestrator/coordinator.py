@@ -8,10 +8,12 @@ from dataclasses import dataclass
 from svc_pathfinder.config import RuntimeConfig
 from svc_pathfinder.orchestrator.report import build_report
 from svc_pathfinder.orchestrator.verifier import Verdict, rank_finding, verify
+from svc_pathfinder.runtime.guardrails import RunBudget
 from svc_pathfinder.runtime.loop import AgentLoop, LLMClient
 from svc_pathfinder.runtime.memory import HandoffBuilder, SessionMemory
 from svc_pathfinder.runtime.profiles import Profile
 from svc_pathfinder.runtime.schema import (
+    BudgetUsage,
     DiagnosisReport,
     EvidenceKind,
     Provenance,
@@ -43,6 +45,7 @@ class CoordinatorRun:
     verdict: Verdict
     route: RouteDecision
     session: SessionMemory
+    task_budget_used: BudgetUsage | None = None
 
 
 class Coordinator:
@@ -57,6 +60,7 @@ class Coordinator:
         parallel: bool = False,
         extra_supporting_kinds: set[EvidenceKind] | None = None,
         profile: Profile | None = None,
+        task_budget: RunBudget | None = None,
     ) -> None:
         if llm is None and llm_factory is None:
             raise ValueError("Coordinator needs llm or llm_factory")
@@ -68,6 +72,7 @@ class Coordinator:
         self.parallel = parallel
         self.extra_supporting_kinds = extra_supporting_kinds
         self.profile = profile
+        self.task_budget = task_budget
         self.session = SessionMemory()
 
     def route(self, task: SpecialistTask) -> RouteDecision:
@@ -89,7 +94,7 @@ class Coordinator:
             ],
         )
 
-    def _loop_for(self, agent: str) -> AgentLoop:
+    def _loop_for(self, agent: str, task_budget: RunBudget | None = None) -> AgentLoop:
         llm = self.llm if self.llm is not None else self.llm_factory(agent)
         return AgentLoop(
             llm=llm,
@@ -98,16 +103,34 @@ class Coordinator:
             config=self.config,
             session=self.session,
             profile=self.profile,
+            shared_budget=task_budget,
         )
 
     async def run(self, task: SpecialistTask, provenance: Provenance) -> CoordinatorRun:
         route = self.route(task)
         results: list[SpecialistResult] = []
         current_task = task
+        task_budget = self.task_budget or RunBudget(
+            max_steps=10**9,
+            max_tool_calls=(
+                self.profile.max_tool_calls if self.profile else 18
+            ),
+            max_input_tokens=(
+                self.profile.max_total_input_tokens
+                if self.profile
+                else self.config.max_total_input_tokens
+            ),
+            max_output_tokens=(
+                self.profile.max_total_output_tokens
+                if self.profile
+                else self.config.max_total_output_tokens
+            ),
+            wall_clock_seconds=self.config.wall_clock_seconds,
+        )
 
         for agent_name in route.specialists:
-            spec, agent_cls = _AGENTS[agent_name]
-            agent = agent_cls(self._loop_for(agent_name))
+            _spec, agent_cls = _AGENTS[agent_name]
+            agent = agent_cls(self._loop_for(agent_name, task_budget))
             results.append(await agent.run(current_task))
             current_task = self._task_with_handoff(task, results)
             if self.config.max_steps <= 0:
@@ -116,9 +139,11 @@ class Coordinator:
         top = self._top_finding(results)
         ran = {r.agent for r in results}
         if self._needs_dns(top) and "dns_network" not in ran:
-            spec, agent_cls = _AGENTS["dns_network"]
+            _spec, agent_cls = _AGENTS["dns_network"]
             results.append(
-                await agent_cls(self._loop_for("dns_network")).run(current_task)
+                await agent_cls(
+                    self._loop_for("dns_network", task_budget)
+                ).run(current_task)
             )
 
         verdict = verify(results)
@@ -137,7 +162,12 @@ class Coordinator:
             )},
         )
         return CoordinatorRun(
-            report=report, results=results, verdict=verdict, route=route, session=self.session
+            report=report,
+            results=results,
+            verdict=verdict,
+            route=route,
+            session=self.session,
+            task_budget_used=task_budget.snapshot(),
         )
 
     @staticmethod

@@ -1,6 +1,6 @@
 {
   "experiment_id": "dry-run-v2",
-  "git_commit": "0df453eb30ac1d5bb72362d393a7ee32f0cfd069",
+  "git_commit": "e39a42f9a3d183ee8640d0c910e31b027134cbea",
   "model": {
     "provider": "openai-compatible",
     "model_id": "deepseek-chat",
@@ -59,10 +59,20 @@
     "max_total_input_tokens": 200000,
     "max_total_output_tokens": 40000
   },
+  "budget_scope": "task",
   "budget_profile": {
-    "input_tokens": 600000,
-    "output_tokens": 120000,
+    "scope": "task",
+    "input_tokens": 200000,
+    "output_tokens": 40000,
+    "tool_calls": 18,
     "wall_clock_seconds": 90
+  },
+  "budget_used": {
+    "input_tokens": 37659,
+    "output_tokens": 3709,
+    "llm_calls": 12,
+    "tool_calls": 16,
+    "wall_clock_ms": 23497
   },
   "run_count": 3,
   "repeats": 1,

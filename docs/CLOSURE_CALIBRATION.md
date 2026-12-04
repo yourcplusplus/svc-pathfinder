@@ -320,7 +320,7 @@ eval/replay/fixtures-v2/comparison_before_after.json   # 6/6 → 6/6
 
 ```text
 $ .venv/bin/python -m pytest -q
-109 passed
+113 passed
 ```
 
 新增/更新：

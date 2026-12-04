@@ -29,7 +29,7 @@ polish (P1/P2 below) is **not** complete; optional Phases 5–6 are not counted.
 
 ## What is validated
 
-- **109 deterministic tests** pass (`pytest -q`), including 6 real Cloud-OpsBench
+- **113 deterministic tests** pass (`pytest -q`), including 6 real Cloud-OpsBench
   snapshots driven by a deterministic oracle through the whole pipeline.
 - **24/24 real model runs** (`pilot-v1.4`, DeepSeek `deepseek-chat`):
   - every case Multi and Single: 3/3 Task Success (C1, C5 paired; C2–C4, C6 Multi)
@@ -56,18 +56,18 @@ polish (P1/P2 below) is **not** complete; optional Phases 5–6 are not counted.
 2. **B1 Badcase Registry implemented** (`eval/badcases`, `scripts/badcase.py`):
    - 8 historical seeds; 6 `REGRESSION_VERIFIED`, 2 `FIXED` (contract-only);
    - report: `docs/BADCASE_REPORT.md`.
-3. **Grader V2 implemented and validated** (109 tests):
+3. **Grader V2 implemented and validated** (113 tests):
    - design: `docs/GRADER_V2_DESIGN.md` (6 decisions frozen);
    - code: `eval/grader_v2.py`, `eval/fixture_grader.py`, `eval/replay_v14.py`;
    - v1.4 replay: `eval/replay/grader-v2/pilot-v1.4/` — 24/24, 0 old-metric mismatch;
    - Fixtures: `eval/replay/fixtures-v2/` — 6/6 passed.
 4. **Coverage Set data ready** (`refs/Cloud-OpsBench-hard`, 8/8; raw not committed):
    - `eval/cases/hard.json` + `eval/cases/hard.sha256` + `eval/v2/hard_set_hashes.json`.
-5. **Stage 1 dry run executed but blocked** (`eval/replay/dry-run-v2/`):
-   - profile flags / manifest / trace / handoff / grader checks pass;
-   - budget fairness fails: Single 200k/40k vs Full Multi 600k/120k.
-   - **Next:** choose shared vs divided specialist budget, re-run dry run,
-     then merge `grader-v2` to main before Stage 1 72 runs.
+5. **Stage 1 dry run passed** (`eval/replay/dry-run-v2/`):
+   - 1 case × 3 Profiles; flags/manifest/trace/handoff/grader/budget checks pass;
+   - shared task budget 200k/40k/18/90s; manifest `budget_scope=task`;
+   - multi run was `ENDPOINTS_NOT_READY` (GT DNS) but joint RCA is recorded; not a config failure.
+   - **Next:** merge `grader-v2` to main; Stage 1 72 runs requires separate approval.
 6. P2 runtime: explicit tool_call/decision/compaction trace events,
    Compaction Retention metric, LLM triage/plan, parallel specialist fan-out.
 7. Optional Phase 5 ReflectRAG, Phase 6 Kind.

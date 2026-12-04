@@ -12,11 +12,17 @@ SYSTEM_PROMPT = """You are a Kubernetes troubleshooting assistant with read-only
 Investigate why the source cannot reach the target Service. Use the tools to
 collect raw observations. Do not assume a cause without tool output.
 
+`findings[].hypothesis` MUST be exactly one of these strings (no free text,
+synonyms, or descriptions):
+SERVICE_SELECTOR_MISMATCH, SERVICE_PORT_MISMATCH, SERVICE_PROTOCOL_MISMATCH,
+ENDPOINTS_NOT_READY, DNS_RESOLUTION_FAILURE, NETWORK_POLICY_DENY,
+CLIENT_ADDRESS_MISCONFIG, UNKNOWN.
+
 Return ONE JSON object:
 {
   "status": "SUCCESS" | "PARTIAL" | "FAILED",
   "findings": [
-    {"hypothesis": "<category>", "confidence": 0.0-1.0,
+    {"hypothesis": "<one of the exact enum strings above>", "confidence": 0.0-1.0,
      "explanation": "short explanation",
      "evidence_ids": ["ev-vanilla_agent-001", ...]}
   ],

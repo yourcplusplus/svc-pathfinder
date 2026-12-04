@@ -40,12 +40,35 @@ def _write_observations(run_dir: Path, run) -> None:
                 handle.write(observation.model_dump_json() + "\n")
 
 
-def _configured_totals(profile_name: str, agent_count: int) -> dict[str, int]:
+def _task_budget_profile(profile_name: str) -> dict[str, Any]:
     profile = get_profile(profile_name)
     return {
-        "input_tokens": profile.max_total_input_tokens * agent_count,
-        "output_tokens": profile.max_total_output_tokens * agent_count,
-        "wall_clock_seconds": profile.wall_clock_seconds if hasattr(profile, "wall_clock_seconds") else 90,
+        "scope": "task",
+        "input_tokens": profile.max_total_input_tokens,
+        "output_tokens": profile.max_total_output_tokens,
+        "tool_calls": profile.max_tool_calls,
+        "wall_clock_seconds": 90,
+    }
+
+
+def _used_budget(run) -> dict[str, int]:
+    used = getattr(run, "task_budget_used", None)
+    if used is None:
+        return {
+            "input_tokens": sum(result.budget_used.input_tokens for result in run.results),
+            "output_tokens": sum(result.budget_used.output_tokens for result in run.results),
+            "llm_calls": sum(result.budget_used.llm_calls for result in run.results),
+            "tool_calls": sum(result.budget_used.tool_calls for result in run.results),
+            "wall_clock_ms": max(
+                (result.budget_used.wall_clock_ms for result in run.results), default=0
+            ),
+        }
+    return {
+        "input_tokens": used.input_tokens,
+        "output_tokens": used.output_tokens,
+        "llm_calls": used.llm_calls,
+        "tool_calls": used.tool_calls,
+        "wall_clock_ms": used.wall_clock_ms,
     }
 
 
@@ -63,20 +86,23 @@ def _run_check(
     evidence_events = [event for event in events if event["type"] == "evidence"]
     handoff_events = [event for event in events if event["type"] == "handoff"]
     run_end = [event for event in events if event["type"] == "run_end"]
+    configured = _task_budget_profile(profile_name)
+    used = _used_budget(run)
     budget = {
+        "scope": configured["scope"],
         "agents": len(run.results),
-        "declared_profile_input_tokens": expected["max_total_input_tokens"],
-        "declared_profile_output_tokens": expected["max_total_output_tokens"],
-        "configured_total_input_tokens": _configured_totals(
-            profile_name, len(run.results)
-        )["input_tokens"],
-        "configured_total_output_tokens": _configured_totals(
-            profile_name, len(run.results)
-        )["output_tokens"],
-        "used_input_tokens": sum(result.budget_used.input_tokens for result in run.results),
-        "used_output_tokens": sum(result.budget_used.output_tokens for result in run.results),
-        "used_llm_calls": sum(result.budget_used.llm_calls for result in run.results),
-        "used_tool_calls": sum(result.budget_used.tool_calls for result in run.results),
+        "configured_input_tokens": configured["input_tokens"],
+        "configured_output_tokens": configured["output_tokens"],
+        "configured_tool_calls": configured["tool_calls"],
+        "used_input_tokens": used["input_tokens"],
+        "used_output_tokens": used["output_tokens"],
+        "used_llm_calls": used["llm_calls"],
+        "used_tool_calls": used["tool_calls"],
+        "within_budget": (
+            used["input_tokens"] <= configured["input_tokens"]
+            and used["output_tokens"] <= configured["output_tokens"]
+            and used["tool_calls"] <= configured["tool_calls"]
+        ),
     }
     return {
         "profile_flags_match_expected": all(item == expected for item in start_profiles),
@@ -84,6 +110,9 @@ def _run_check(
             manifest.get("profile_flags") == expected
             and manifest.get("experiment_membership") == ["dry_run"]
             and manifest.get("grader_version") == 2
+            and manifest.get("budget_scope") == "task"
+            and bool(manifest.get("budget_profile"))
+            and bool(manifest.get("budget_used"))
             and bool(manifest.get("dataset", {}).get("case_files"))
             and bool(manifest.get("prompts"))
         ),
@@ -181,9 +210,9 @@ async def run_dry_run(
                 "experiment_membership": ["dry_run"],
                 "profile": profile_name,
                 "profile_flags": get_profile(profile_name).flags(),
-                "budget_profile": _configured_totals(
-                    profile_name, len(run.results)
-                ),
+                "budget_scope": "task",
+                "budget_profile": _task_budget_profile(profile_name),
+                "budget_used": _used_budget(run),
                 "run_count": 3,
                 "repeats": 1,
                 "run_id": run_id,
@@ -207,8 +236,9 @@ async def run_dry_run(
             }
         )
 
-    configured_inputs = [row["checks"]["budget"]["configured_total_input_tokens"] for row in rows]
-    configured_outputs = [row["checks"]["budget"]["configured_total_output_tokens"] for row in rows]
+    configured_inputs = [row["checks"]["budget"]["configured_input_tokens"] for row in rows]
+    configured_outputs = [row["checks"]["budget"]["configured_output_tokens"] for row in rows]
+    configured_tools = [row["checks"]["budget"]["configured_tool_calls"] for row in rows]
     summary = {
         "experiment_id": "dry-run-v2",
         "counted_in_72": False,
@@ -222,8 +252,13 @@ async def run_dry_run(
             "all_traces_ok": all(row["checks"]["trace_ok"] for row in rows),
             "all_handoff_expected": all(row["checks"]["handoff_ok"] for row in rows),
             "all_grades_ok": all(row["checks"]["grade_ok"] for row in rows),
+            "all_within_budget": all(
+                row["checks"]["budget"]["within_budget"] for row in rows
+            ),
+            "budget_scope": "task",
             "budget_equal_across_profiles": len(set(configured_inputs)) == 1
-            and len(set(configured_outputs)) == 1,
+            and len(set(configured_outputs)) == 1
+            and len(set(configured_tools)) == 1,
             "configured_input_tokens": configured_inputs,
             "configured_output_tokens": configured_outputs,
         },

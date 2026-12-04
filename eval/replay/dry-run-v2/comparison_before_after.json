@@ -1,0 +1,132 @@
+{
+  "experiment_id": "dry-run-v2",
+  "case_key": "C5",
+  "case_id": "trainticket/service/21",
+  "before_commit": "e39a42f",
+  "changes": [
+    "shared task budget (200k/40k/18/90s)",
+    "vanilla prompt exact hypothesis enum"
+  ],
+  "checks_before": {
+    "all_profile_flags_match": true,
+    "all_traces_ok": true,
+    "all_handoff_expected": true,
+    "all_grades_ok": true,
+    "budget_equal_across_profiles": false,
+    "configured_input_tokens": [
+      200000,
+      200000,
+      600000
+    ],
+    "configured_output_tokens": [
+      40000,
+      40000,
+      120000
+    ]
+  },
+  "checks_after": {
+    "all_profile_flags_match": true,
+    "all_traces_ok": true,
+    "all_handoff_expected": true,
+    "all_grades_ok": true,
+    "all_within_budget": true,
+    "budget_scope": "task",
+    "budget_equal_across_profiles": true,
+    "configured_input_tokens": [
+      200000,
+      200000,
+      200000
+    ],
+    "configured_output_tokens": [
+      40000,
+      40000,
+      40000
+    ]
+  },
+  "profiles": [
+    {
+      "profile": "vanilla",
+      "before": {
+        "report_status": "INSUFFICIENT_EVIDENCE",
+        "root_cause": null,
+        "required_closure": 0,
+        "process_closure": 1,
+        "configured_input_tokens": 200000,
+        "configured_output_tokens": 40000,
+        "used_input_tokens": 39911,
+        "used_output_tokens": 3012,
+        "used_tool_calls": 18
+      },
+      "after": {
+        "report_status": "CONFIRMED",
+        "root_cause": "DNS_RESOLUTION_FAILURE",
+        "required_closure": 1,
+        "process_closure": 1,
+        "within_budget": true,
+        "configured_input_tokens": 200000,
+        "configured_output_tokens": 40000,
+        "configured_tool_calls": 18,
+        "used_input_tokens": 31574,
+        "used_output_tokens": 2335,
+        "used_tool_calls": 18
+      }
+    },
+    {
+      "profile": "enhanced_single",
+      "before": {
+        "report_status": "PROBABLE",
+        "root_cause": "DNS_RESOLUTION_FAILURE",
+        "required_closure": 1,
+        "process_closure": 1,
+        "configured_input_tokens": 200000,
+        "configured_output_tokens": 40000,
+        "used_input_tokens": 54327,
+        "used_output_tokens": 4630,
+        "used_tool_calls": 16
+      },
+      "after": {
+        "report_status": "CONFIRMED",
+        "root_cause": "DNS_RESOLUTION_FAILURE",
+        "required_closure": 1,
+        "process_closure": 1,
+        "within_budget": true,
+        "configured_input_tokens": 200000,
+        "configured_output_tokens": 40000,
+        "configured_tool_calls": 18,
+        "used_input_tokens": 59458,
+        "used_output_tokens": 4355,
+        "used_tool_calls": 17
+      }
+    },
+    {
+      "profile": "full_multi",
+      "before": {
+        "report_status": "CONFIRMED",
+        "root_cause": "DNS_RESOLUTION_FAILURE",
+        "required_closure": 1,
+        "process_closure": 1,
+        "configured_input_tokens": 600000,
+        "configured_output_tokens": 120000,
+        "used_input_tokens": 41511,
+        "used_output_tokens": 5408,
+        "used_tool_calls": 14
+      },
+      "after": {
+        "report_status": "CONFIRMED",
+        "root_cause": "ENDPOINTS_NOT_READY",
+        "required_closure": 1,
+        "process_closure": 1,
+        "within_budget": true,
+        "configured_input_tokens": 200000,
+        "configured_output_tokens": 40000,
+        "configured_tool_calls": 18,
+        "used_input_tokens": 37659,
+        "used_output_tokens": 3709,
+        "used_tool_calls": 16
+      }
+    }
+  ],
+  "notes": [
+    "full_multi after run reports ENDPOINTS_NOT_READY (GT DNS): config checks pass, joint RCA=0; not caused by budget exhaustion (16/18 tool calls, 37.7k/200k input)."
+  ]
+}

@@ -199,6 +199,7 @@ async def run_single(
         verdict=verdict,
         route=RouteDecision(route="direct", reason=f"single-agent profile {active.name.value}"),
         session=session,
+        task_budget_used=result.budget_used,
     )
 
 

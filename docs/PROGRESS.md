@@ -18,7 +18,7 @@ Last updated: 2026-12-04
 
 ```text
 $ .venv/bin/python -m pytest -q
-109 passed
+113 passed
 ```
 
 ## V2 / P1 / B1 status
@@ -36,8 +36,8 @@ $ .venv/bin/python -m pytest -q
 | v1.4 offline replay | done | `eval/replay/grader-v2/pilot-v1.4/`：24/24，0 error，0 old-metric mismatch；required 21/24，minimal 24/24，process 18/24 |
 | Fixture V2 | done | `eval/replay/fixtures-v2/`：6/6 passed，ScriptedLLM through normal AgentLoop |
 | Coverage Set 数据 | done | `refs/Cloud-OpsBench-hard` 8/8；`eval/cases/hard.json` + `hard.sha256`；原始数据不入库 |
-| Stage 1 dry run | done (blocked) | `eval/replay/dry-run-v2/`：1 case × 3 Profiles；config/manifest/trace/grader 通过；**总预算不一致**（200k/40k vs 600k/120k） |
-| Stage 1 dry run + 72 runs | pending | 先修总预算公平性，再重跑 dry run；72 runs 未启动 |
+| Stage 1 dry run | done | `eval/replay/dry-run-v2/`：1 case × 3 Profiles；flags/manifest/trace/handoff/grader/budget 全通过；shared task budget 200k/40k/18/90s；multi 本轮 root cause 错但 joint RCA 已如实记录 |
+| Stage 1 dry run + 72 runs | pending | dry run 通过；72 runs 未启动，需另行批准 |
 
 ## Runtime fixes applied after the first real runs
 
