@@ -92,6 +92,16 @@ def test_lifecycle_requires_commit_and_test(tmp_path):
     head = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
     node = "tests/test_loop.py::test_happy_path_executes_tool_and_returns_finding"
     registry.link_fix(row.badcase_id, commit=head, test=node)
+    with pytest.raises(ValueError):
+        registry.promote(row.badcase_id)
+    registry.record_test(
+        row.badcase_id,
+        commit=head,
+        test=node,
+        passed=True,
+        command="pytest -q " + node,
+        output_sha256="deadbeef",
+    )
     registry.promote(row.badcase_id)
     assert registry.verify() == []
 

@@ -21,6 +21,15 @@
   "regression_test": "tests/test_verifier.py::test_evidence_level_conflict_downgrades_to_probable",
   "regression_kind": "deterministic",
   "promoted_target": "runtime_regression",
+  "test_evidence": {
+    "commit": "d47e6cbd7a2c2bea6d89d589575bdf8ce9a44d4b",
+    "test": "tests/test_verifier.py::test_evidence_level_conflict_downgrades_to_probable",
+    "passed": true,
+    "command": ".venv/bin/python -m pytest -q tests/test_verifier.py::test_evidence_level_conflict_downgrades_to_probable",
+    "output_sha256": "52e4933bca489681a4680d95566d8aef6c2213c9f6fec4254760673e85e65f72",
+    "recorded_at": "2026-12-04T11:25:56.174454+00:00"
+  },
+  "review_notes": null,
   "created_at": "2026-12-04T11:20:55.068896+00:00",
   "last_seen": "2026-12-04T11:20:55.068929+00:00"
 }

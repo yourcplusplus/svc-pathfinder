@@ -31,6 +31,8 @@ CATEGORIES = {
     "evidence",
     "domain",
     "infra",
+    "grader",
+    "harness",
 }
 
 TARGETS = {
@@ -117,6 +119,8 @@ class Badcase:
     regression_test: str | None = None
     regression_kind: str | None = None
     promoted_target: str | None = None
+    test_evidence: dict[str, Any] | None = None
+    review_notes: str | None = None
     created_at: str = field(default_factory=_now)
     last_seen: str = field(default_factory=_now)
 
@@ -340,6 +344,36 @@ class BadcaseRegistry:
         self._write_case(row)
         return row
 
+    def record_test(
+        self,
+        badcase_id: str,
+        *,
+        commit: str,
+        test: str,
+        passed: bool,
+        command: str,
+        output_sha256: str,
+    ) -> Badcase:
+        rows = self.load()
+        row = self._get(rows, badcase_id)
+        if row.status not in {"FIXED", "REGRESSION_VERIFIED"}:
+            raise ValueError(f"{badcase_id} is {row.status}, expected FIXED")
+        if not _commit_exists(commit):
+            raise ValueError(f"commit {commit!r} not found")
+        if test != row.regression_test:
+            raise ValueError("test evidence must match regression_test")
+        row.test_evidence = {
+            "commit": commit,
+            "test": test,
+            "passed": passed,
+            "command": redact_text(command),
+            "output_sha256": output_sha256,
+            "recorded_at": _now(),
+        }
+        self.save(rows)
+        self._write_case(row)
+        return row
+
     def promote(self, badcase_id: str, *, target: str = "runtime_regression") -> Badcase:
         if target not in TARGETS:
             raise ValueError(f"unknown target {target!r}")
@@ -351,11 +385,32 @@ class BadcaseRegistry:
             raise ValueError("FIXED requires an existing fix_commit")
         if not row.regression_test or not _test_exists(row.regression_test):
             raise ValueError("promotion requires an existing regression test")
+        evidence = row.test_evidence or {}
+        if not evidence.get("passed"):
+            raise ValueError("promotion requires a passing test execution record")
+        if evidence.get("test") != row.regression_test:
+            raise ValueError("test evidence does not match regression_test")
+        if not evidence.get("commit") or not _commit_exists(evidence["commit"]):
+            raise ValueError("test evidence commit not found")
         row.promoted_target = target
         row.status = "REGRESSION_VERIFIED"
         self.save(rows)
         self._write_case(row)
         return row
+
+    # ── reconciliation ──────────────────────────────────────────────────────
+    def reconcile(self, results_root: str | Path) -> int:
+        """Capture runs that have no grade.json/report.json (e.g. SIGKILL)."""
+        created = 0
+        for run_dir in sorted(Path(results_root).glob("*/runs/*")):
+            if not run_dir.is_dir():
+                continue
+            if (run_dir / "grade.json").is_file() and (run_dir / "report.json").is_file():
+                continue
+            row = self.capture(run_dir)
+            if row is not None:
+                created += 1
+        return created
 
     # ── verification ────────────────────────────────────────────────────────
     def verify(self) -> list[str]:
@@ -377,6 +432,13 @@ class BadcaseRegistry:
                     errors.append(f"{row.badcase_id}: REGRESSION_VERIFIED without test")
                 elif not _test_exists(row.regression_test):
                     errors.append(f"{row.badcase_id}: test node not found")
+                evidence = row.test_evidence or {}
+                if not evidence.get("passed"):
+                    errors.append(f"{row.badcase_id}: REGRESSION_VERIFIED without passing test evidence")
+                elif evidence.get("test") != row.regression_test:
+                    errors.append(f"{row.badcase_id}: test evidence mismatch")
+                elif not evidence.get("commit") or not _commit_exists(evidence["commit"]):
+                    errors.append(f"{row.badcase_id}: test evidence commit not found")
                 if row.promoted_target not in TARGETS:
                     errors.append(f"{row.badcase_id}: invalid promoted_target")
             if not (self.curated / row.badcase_id / "case.json").is_file():

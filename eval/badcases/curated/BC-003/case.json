@@ -21,6 +21,15 @@
   "regression_test": "tests/test_loop.py::test_every_tool_call_id_gets_a_message_when_budget_exhausts",
   "regression_kind": "deterministic",
   "promoted_target": "runtime_regression",
+  "test_evidence": {
+    "commit": "d47e6cbd7a2c2bea6d89d589575bdf8ce9a44d4b",
+    "test": "tests/test_loop.py::test_every_tool_call_id_gets_a_message_when_budget_exhausts",
+    "passed": true,
+    "command": ".venv/bin/python -m pytest -q tests/test_loop.py::test_every_tool_call_id_gets_a_message_when_budget_exhausts",
+    "output_sha256": "d6526f20a976fe094b3d62fe6527593276acad27c032817da18525b83a759754",
+    "recorded_at": "2026-12-04T11:25:57.810292+00:00"
+  },
+  "review_notes": null,
   "created_at": "2026-12-04T11:20:55.068938+00:00",
   "last_seen": "2026-12-04T11:20:55.068939+00:00"
 }

@@ -35,6 +35,17 @@ def main() -> None:
     link.add_argument("--test", required=True)
     link.add_argument("--kind", default="deterministic")
 
+    record = sub.add_parser("record-test")
+    record.add_argument("--id", required=True)
+    record.add_argument("--commit", required=True)
+    record.add_argument("--test", required=True)
+    record.add_argument("--passed", action="store_true")
+    record.add_argument("--command", default="")
+    record.add_argument("--output-sha256", default="")
+
+    reconcile = sub.add_parser("reconcile")
+    reconcile.add_argument("--results", default="eval/results")
+
     promote = sub.add_parser("promote")
     promote.add_argument("--id", required=True)
     promote.add_argument("--target", default="runtime_regression")
@@ -65,6 +76,19 @@ def main() -> None:
             args.id, commit=args.commit, test=args.test, regression_kind=args.kind
         )
         print(json.dumps(row.to_dict(), indent=2, ensure_ascii=False))
+    elif args.command == "record-test":
+        row = registry.record_test(
+            args.id,
+            commit=args.commit,
+            test=args.test,
+            passed=args.passed,
+            command=args.command,
+            output_sha256=args.output_sha256,
+        )
+        print(json.dumps(row.to_dict(), indent=2, ensure_ascii=False))
+    elif args.command == "reconcile":
+        count = registry.reconcile(args.results)
+        print(json.dumps({"captured": count}, indent=2))
     elif args.command == "promote":
         row = registry.promote(args.id, target=args.target)
         print(json.dumps(row.to_dict(), indent=2, ensure_ascii=False))
