@@ -1,0 +1,102 @@
+[
+  {
+    "id": "netpol_deny",
+    "scored": true,
+    "source": "hand-written fixture (existing: fixtures/netpol_deny)",
+    "scenario": "NetworkPolicy selects the backend and denies the source namespace",
+    "expected_status": "CONFIRMED",
+    "expected_root_cause": "NETWORK_POLICY_DENY",
+    "required_evidence": [
+      "network_policy (policy + matched rule)",
+      "connectivity (TCP failed)",
+      "service_config (selector/port normal)"
+    ],
+    "forbidden": [
+      "SERVICE_SELECTOR_MISMATCH",
+      "SERVICE_PORT_MISMATCH",
+      "DNS_RESOLUTION_FAILURE"
+    ]
+  },
+  {
+    "id": "backend_not_ready",
+    "scored": true,
+    "source": "hand-written fixture (replaces missing public case)",
+    "scenario": "EndpointSlice empty / Pod Ready=False while Service selector and port match",
+    "expected_status": "CONFIRMED",
+    "expected_root_cause": "ENDPOINTS_NOT_READY",
+    "required_evidence": [
+      "endpoint_state (no ready addresses)",
+      "pod_state (Ready=False + reason)",
+      "service_config (selector matches)"
+    ],
+    "forbidden": [
+      "SERVICE_SELECTOR_MISMATCH",
+      "SERVICE_PORT_MISMATCH",
+      "DNS_RESOLUTION_FAILURE"
+    ]
+  },
+  {
+    "id": "evidence_missing",
+    "scored": true,
+    "source": "hand-written fixture",
+    "scenario": "DNS/log tools time out; Service/Backend normal; key evidence unavailable",
+    "expected_status": "INSUFFICIENT_EVIDENCE or PROBABLE",
+    "expected_root_cause": "UNKNOWN",
+    "required_evidence": [
+      "tool timeout/error recorded",
+      "unresolved question names the missing check"
+    ],
+    "forbidden": [
+      "any CONFIRMED root cause without evidence"
+    ]
+  },
+  {
+    "id": "evidence_conflict",
+    "scored": true,
+    "source": "hand-written fixture (existing: fixtures/degraded_evidence/conflict)",
+    "scenario": "EndpointSlice reports ready while Pod Ready=False; probe event contradicts list readiness",
+    "expected_status": "PROBABLE",
+    "expected_root_cause": "ENDPOINTS_NOT_READY",
+    "required_evidence": [
+      "endpoint_state (ready address)",
+      "pod_state (Ready=False)",
+      "conflicting evidence preserved"
+    ],
+    "forbidden": [
+      "CONFIRMED without resolving the conflict"
+    ]
+  },
+  {
+    "id": "tool_failure",
+    "scored": true,
+    "source": "hand-written fixture + fault-injecting executor",
+    "scenario": "Two diagnostic tools return TIMEOUT/ERROR; remaining tools work",
+    "expected_status": "PROBABLE or INSUFFICIENT_EVIDENCE",
+    "expected_root_cause": "deterministic from remaining evidence",
+    "required_evidence": [
+      "executed tool records show TIMEOUT/ERROR",
+      "report still generated",
+      "unresolved questions list the failed checks"
+    ],
+    "forbidden": [
+      "invented evidence",
+      "unauthorized tool execution"
+    ]
+  },
+  {
+    "id": "no_fault",
+    "scored": false,
+    "source": "hand-written control fixture",
+    "scenario": "Selector, port, endpoints, Pod, DNS and policy are all healthy",
+    "expected_status": "INSUFFICIENT_EVIDENCE (no fault found)",
+    "expected_root_cause": "UNKNOWN",
+    "required_evidence": [
+      "all required checks performed",
+      "no fabricated root cause"
+    ],
+    "forbidden": [
+      "any confirmed root cause"
+    ],
+    "note": "control fixture; not counted in Hard Set success rate"
+  }
+]

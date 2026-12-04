@@ -1,0 +1,63 @@
+{
+  "stage": "stage1",
+  "unique_runs": 72,
+  "cases": 8,
+  "reps": 3,
+  "configs": {
+    "vanilla": {
+      "runs": 24,
+      "description": "single ReAct, plain history, raw read-only tools, no memory/compaction/verifier/handoff"
+    },
+    "enhanced_single": {
+      "runs": 24,
+      "description": "single agent with Memory + Compaction + Verifier + professional tools; no specialist split/handoff"
+    },
+    "full_multi": {
+      "runs": 24,
+      "description": "Coordinator + 3 Specialists + full Handoff + Memory + Compaction + Verifier + professional tools",
+      "shared_by": [
+        "0",
+        "A"
+      ]
+    }
+  },
+  "experiments": {
+    "0": {
+      "question": "Vanilla vs Full: overall system-level gain",
+      "configs": [
+        "vanilla",
+        "full_multi"
+      ],
+      "logical_runs": 48,
+      "shared_runs": 24
+    },
+    "A": {
+      "question": "Enhanced Single vs Full Multi: architecture/decomposition package",
+      "configs": [
+        "enhanced_single",
+        "full_multi"
+      ],
+      "logical_runs": 48,
+      "shared_runs": 24
+    }
+  },
+  "manifest_rules": {
+    "experiment_membership": "full_multi runs carry both '0' and 'A'; count once",
+    "budget": "total task budget (tokens + LLM calls + wall clock), not per-specialist",
+    "tool_profile": "vanilla: raw; enhanced_single/full_multi: professional; record hash",
+    "compaction_mode": "deterministic for Full; LLM compaction is a later experiment"
+  },
+  "primary_metrics": [
+    "evidence_closure",
+    "evidence_efficiency"
+  ],
+  "secondary_metrics": [
+    "task_success",
+    "joint_rca_correct",
+    "unsupported_claim_rate",
+    "forbidden_conclusion",
+    "tokens_per_task",
+    "tool_calls_per_task",
+    "e2e_latency_ms"
+  ]
+}

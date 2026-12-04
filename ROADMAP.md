@@ -43,9 +43,14 @@ polish (P1/P2 below) is **not** complete; optional Phases 5–6 are not counted.
 
 ## Immediate next steps
 
-0. **Review `docs/EVALUATION_V2_DESIGN.md` first.** No Runtime changes and no
-   new runs until the Hard Set, metrics, and A/B/C design are approved.
-   After approval: V2-0 scan → freeze Hard Set → Grader V2 → experiment A (48 runs).
+0. **V2-0 scan is complete, awaiting review.**
+   - Report: `docs/V2-0_SCAN_REPORT.md`
+   - Data: `eval/v2/*.json` (91 cases scored; 8 coverage candidates; 6 fixtures)
+   - Key finding: Cloud-OpsBench Service Routing has **no structurally harder
+     subset**; the current 6 regression cases are already at/above the median.
+     The 8 selected cases are a **Coverage Set**, not a difficulty set.
+   - No Runtime changes and no new runs until the Coverage Set, fixture list and
+     P1 gate are approved.
 1. P1 runtime closeout (also a prerequisite for experiment B):
    - large tool output → artifact file + `artifact_ref`;
    - full cross-specialist handoff (target_port is already propagated; the rest of

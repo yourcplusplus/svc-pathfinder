@@ -1,0 +1,60 @@
+{
+  "benchmark_tools": {
+    "CheckServiceConnectivity": {
+      "cases": 91,
+      "status": "supported",
+      "our_tool": "net_check_tcp"
+    },
+    "DescribeResource": {
+      "cases": 54,
+      "status": "supported",
+      "our_tool": "svc_get_app_yaml / wl_get_pod via adapter"
+    },
+    "GetAlerts": {
+      "cases": 35,
+      "status": "not_supported",
+      "our_tool": "alerts are not in the Service Connectivity scope"
+    },
+    "GetAppYAML": {
+      "cases": 91,
+      "status": "supported",
+      "our_tool": "svc_get_app_yaml"
+    },
+    "GetErrorLogs": {
+      "cases": 71,
+      "status": "supported",
+      "our_tool": "wl_get_logs / net_get_dns_logs"
+    },
+    "GetRecentLogs": {
+      "cases": 66,
+      "status": "supported",
+      "our_tool": "wl_get_logs / net_get_dns_logs"
+    },
+    "GetResources": {
+      "cases": 91,
+      "status": "supported",
+      "our_tool": "svc_get_service / svc_list_endpoints / wl_list_pods via adapter"
+    }
+  },
+  "our_tools": [
+    "net_assess_dns",
+    "net_check_tcp",
+    "net_dns_lookup",
+    "net_evaluate_policy",
+    "net_get_dns_config",
+    "net_get_dns_logs",
+    "net_get_network_policies",
+    "svc_get_app_yaml",
+    "svc_get_service",
+    "svc_get_service_dependencies",
+    "svc_list_endpoints",
+    "svc_list_pods",
+    "svc_match_selector",
+    "wl_check_readiness",
+    "wl_get_events",
+    "wl_get_logs",
+    "wl_get_pod",
+    "wl_list_pods"
+  ],
+  "unmapped_benchmark_tools": []
+}

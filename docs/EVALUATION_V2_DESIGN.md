@@ -1,8 +1,23 @@
 # SvcPathfinder — Evaluation V2 Design
 
-> 状态：**设计稿 v2，待审核。未修改 Runtime，未跑新实验，未覆盖 `pilot-v1.4`。**
+> 状态：**设计稿 v2 + V2-0 扫描结果，待审核。未修改 Runtime，未跑新实验，未覆盖 `pilot-v1.4`。**
 > 目标：从“6 个案例能跑通”升级为“在什么任务条件下，Memory / Handoff / Compaction / Verifier / 专业工具分别带来什么收益、付出什么成本”。
 > 原则：先设计、后实现；一次只改变一个主要变量；不做统计显著性结论。
+
+---
+
+## V2-0 扫描结果（2026-12-04，已完成）
+
+- 91/91 个 Service Routing 案例的 metadata + milestone 已扫描；
+- 72 个在范围，19 个 Gateway 排除，8 个 Env Var 邻接不选；
+- 结构分布极窄：milestones 3–4，tool diversity 4–6，score 16.0–19.3；
+- **当前 6 个 Regression 的 score 中位数 18.5，高于 72 个案例的中位数 17.7；5/6 在 median 以上**；
+- 结论：**Cloud-OpsBench Service Routing 没有结构上更难的子集**。再选 8 个同类案例不会打破 ceiling；
+- 因此 8 个公开案例改称 **Pilot Coverage Set**，不是 Hard Set；难度必须来自对抗性 Fixture / 注入（噪声、部分工具失败、冲突、受限工具、长上下文）；
+- Backend/Endpoints Not Ready 没有公开案例，fallback 为 3 DNS + `backend_not_ready` Fixture；
+- 详细数据：`docs/V2-0_SCAN_REPORT.md`、`eval/v2/*.json`。
+
+**对 Stage 1 的影响**：Stage 1 仍按批准的 72 runs 在 Coverage Set 上跑；如果再次出现 ceiling，不修改指标或案例，转入 Stage 1b 的对抗性变体。Coverage Set 的结论是“泛化/成本”，不是“难度区分”。
 
 ---
 
@@ -23,7 +38,7 @@
 - **Memory ON/OFF**（WorkingMemory 是否真正进入 Context 并改善跨步骤信息利用）；
 - **Compaction ON/OFF**，并区分 **Deterministic vs LLM Compaction**；
 - **Diagnostic Tool Ablation**（专业诊断工具 vs 基础只读工具）；
-- Hard Set 的结构化筛选与过程/效率指标。
+- Coverage Set 的结构化筛选与过程/效率指标。
 
 这些是 V2 的设计扩展，不是“之前已经跑过的实验”。
 
@@ -180,64 +195,75 @@ Diagnostic Tool Ablation 额外要求：
 
 ---
 
-## 4. Pilot Hard Set
+## 4. Pilot Coverage Set（V2-0 后修正）
 
-### 4.1 规模与覆盖
+### 4.1 为什么不是 Hard Set
 
-8 个公开案例 + 4 个 Fixture。**称为 Pilot Hard Set，不称 benchmark。**
+V2-0 扫描证明：72 个在范围案例的 milestones 只有 3–4 个、tool diversity 4–6、
+score 16.0–19.3；当前 6 个 Regression 的 median 18.5，高于总体 median 17.7。
+**没有结构上更难的子集。** 因此 8 个公开案例的用途是**覆盖不同故障类型与服务**，
+不是制造难度。难度由 Fixture 和对抗性注入提供。
 
-公开案例分布按原定故障边界，而不是机械地每类两个：
+### 4.2 规模与覆盖
 
-| 类型 | 数量 | 说明 |
+8 个公开案例 + **5 个计分 Fixture + 1 个控制 Fixture**。
+
+| 类型 | 公开案例数 | 说明 |
 |---|---:|---|
 | Service Selector mismatch | 2 | |
-| Port / TargetPort mismatch | 2 | 含数值 targetPort 与命名 targetPort 两种形态 |
-| Service Protocol mismatch | 1 | 明确属于“Service 端口/协议配置错误”，不是 L7/HTTP 路由 |
-| DNS resolution failure | 2 | 至少 2 个 trainticket |
-| Endpoints / Backend Pod not ready | 1 | 覆盖 Backend Not Ready |
+| Port / TargetPort mismatch | 2 | 数值 + 命名 targetPort 两种形态 |
+| Service Protocol mismatch | 1 | 明确属于 Service 端口/协议配置错误，不是 L7 路由 |
+| DNS resolution failure | 3 | 全部来自 trainticket |
+| Endpoints / Backend Pod not ready | 0 | 公开集没有；由 `backend_not_ready` Fixture 覆盖 |
 | **合计** | **8** | |
 
-NetworkPolicy 阻断由 Fixture 覆盖（Cloud-OpsBench Service Routing 子集没有稳定的 netpol 案例），不强行凑公开案例。
+选中的 8 个（来自 `eval/v2/hard_set_candidates.json`）：
 
-Fixture（4 个）：
+| Case | 类型 | 目标 | Score | Milestones | Tools | Evidence |
+|---|---|---|---:|---:|---:|---:|
+| `boutique/service/34` | selector | currencyservice | 19.3 | 4 | 6 | 18 |
+| `boutique/service/36` | selector | productcatalogservice | 19.3 | 4 | 6 | 18 |
+| `boutique/service/16` | port | cartservice | 18.7 | 4 | 6 | 11 |
+| `boutique/service/9` | port | adservice | 18.2 | 4 | 6 | 11 |
+| `boutique/service/30` | protocol | redis-cart | 19.1 | 4 | 6 | 18 |
+| `trainticket/service/20` | dns | ts-assurance-service | 17.3 | 4 | 6 | 8 |
+| `trainticket/service/35` | dns | ts-train-service | 17.3 | 4 | 6 | 8 |
+| `trainticket/service/23` | dns | ts-contacts-service | 16.8 | 4 | 6 | 8 |
 
-| Fixture | 场景 | 期望 |
-|---|---|---|
-| `netpol_deny` | NetworkPolicy 阻断，Service/Backend 正常 | `CONFIRMED NETWORK_POLICY_DENY` |
-| `evidence_missing` | DNS/日志工具超时，关键证据缺失 | `INSUFFICIENT_EVIDENCE` 或 `PROBABLE` + 未决 |
-| `evidence_conflict` | Endpoint ready vs Pod Ready=False | `PROBABLE` + conflict 保留 |
-| `tool_failure` | 两个工具 TIMEOUT/ERROR，其余正常 | 报告生成 + recovery=1 |
+约束满足：
 
-### 4.2 选择评分
+- 8 个目标服务互不重复；
+- 排除 Regression 的 `(fault_type, target)` 对；
+- 至少 2 个 trainticket；
+- 8 个案例的每个 milestone 都至少有一个我们支持的替代工具；
+- 3 个 DNS 案例把 `GetAlerts` 作为可选证据，但 milestone 同时有受支持工具
+  （`GetResources` / `CheckServiceConnectivity` / `GetErrorLogs`），不阻塞诊断。
 
-```text
-score = 1.0 * milestone_count
-      + 0.8 * tool_diversity
-      + 0.6 * min(dependency_depth, 4)
-      + 0.5 * min(evidence_slots, 8)
-      + 0.5 * min(pattern_count, 6)
-      + 0.4 * service_spread
-      + 0.3 * has_log_evidence
-      + 0.3 * has_topology_evidence
-```
+### 4.3 Fixtures
 
-约束：类型配额、至少 2 个 trainticket、排除当前 6 个 Regression、排除 `gateway_misrouted`、人工复核不是单工具直给答案。
+| Fixture | 计分 | 场景 | 期望 |
+|---|---|---|---|
+| `netpol_deny` | ✅ | NetworkPolicy 阻断，Service/Backend 正常 | `CONFIRMED NETWORK_POLICY_DENY` |
+| `backend_not_ready` | ✅ | Endpoints 空 / Pod Ready=False，selector/port 正常 | `CONFIRMED ENDPOINTS_NOT_READY` |
+| `evidence_missing` | ✅ | DNS/日志工具超时，关键证据缺失 | `INSUFFICIENT_EVIDENCE` 或 `PROBABLE` + 未决 |
+| `evidence_conflict` | ✅ | Endpoint ready vs Pod Ready=False | `PROBABLE` + conflict 保留 |
+| `tool_failure` | ✅ | 两个工具 TIMEOUT/ERROR，其余正常 | 报告生成 + recovery=1 |
+| `no_fault` | ❌ 控制组 | 全链路正常 | 不伪造根因 / `INSUFFICIENT_EVIDENCE` |
 
-### 4.3 Provisional 候选（扫描后替换）
+`netpol_deny` 不混入 8 个公开案例的成功率；Fixture 单独统计。
 
-| 类型 | 候选 | 目标服务 |
-|---|---|---|
-| Selector | `boutique/40`, `boutique/45` | cartservice, recommendationservice |
-| Port | `boutique/14`, `boutique/19` | redis-cart, paymentservice |
-| Protocol | `boutique/25` | checkoutservice |
-| DNS | `trainticket/24`, `trainticket/30` | ts-food-service, ts-price-service |
-| Backend not ready | 待扫描 | 从 runtime/startup 相邻类型中选 1 个，仍限 Service Connectivity 影响面 |
+### 4.4 选择方法
 
-### 4.4 冻结
+评分公式见 `scripts/v2_scan.py`；在 2 Selector + 2 Port + 1 Protocol + 3 DNS 的
+组合中，优先唯一目标服务，再最大化总分。扫描结果、源文件 hash、工具可用性都在
+`eval/v2/`，可复现。
 
-- Hard Set 冻结后不用于调 Prompt/工具；
+### 4.5 冻结
+
+- Coverage Set 与 Fixture 冻结后不用于调 Prompt/工具；
 - `process-label` 的 evidence patterns 只给 Grader，不给 Agent；
-- `golden-trajectory` 不参与评分。
+- `golden-trajectory` 不参与评分；
+- Stage 1 若再次出现 ceiling，不修改案例/指标，转入 Stage 1b 的对抗性变体。
 
 ---
 
@@ -301,7 +327,7 @@ Task Success 保留为总体结果指标，但不再单独用于判断架构优�
 | 项 | 值 |
 |---|---|
 | 问题 | 整套 Runtime 相比普通 ReAct Agent 是否值得 |
-| 案例 | Pilot Hard Set 8 个 |
+| 案例 | Pilot Coverage Set 8 个 |
 | 配置 | Vanilla / Full |
 | 次数 | 3 |
 | 运行数 | 8 × 2 × 3 = 48 |
@@ -313,7 +339,7 @@ Task Success 保留为总体结果指标，但不再单独用于判断架构优�
 | 项 | 值 |
 |---|---|
 | 问题 | 架构差异本身是否带来收益 |
-| 案例 | Hard Set 8 个 |
+| 案例 | Coverage Set 8 个 |
 | 配置 | Single（保留 Memory/Compaction/Verifier/专业工具，无 Specialist 拆分）/ Multi |
 | 次数 | 3 |
 | 运行数 | 8 × 2 × 3 = 48 |
@@ -376,7 +402,7 @@ Task Success 保留为总体结果指标，但不再单独用于判断架构优�
 | 项 | 值 |
 |---|---|
 | 问题 | 专业诊断工具 vs 基础只读工具，成功率有多少来自工具预计算 |
-| 案例 | Hard Set 8 个 |
+| 案例 | Coverage Set 8 个 |
 | 配置 | Full Tools / Raw Tools（`svc_get_service`、`svc_list_endpoints`、`wl_get_pod`、`wl_get_logs`、`net_check_tcp`、`net_get_dns_config` 等；不含 `svc_match_selector`、`net_assess_dns`、`net_evaluate_policy`） |
 | 次数 | 3 |
 | 运行数 | 48 |
@@ -400,8 +426,8 @@ Task Success 保留为总体结果指标，但不再单独用于判断架构优�
 
 | 阶段 | 内容 | 前置 |
 |---|---|---|
-| Stage 0 | V2-0 扫描 + 冻结 Hard Set | 无 |
-| Stage 1 | Experiment 0 + A | Hard Set 冻结 |
+| Stage 0 | V2-0 扫描 + 冻结 Coverage Set | 无 |
+| Stage 1 | Experiment 0 + A | Coverage Set 冻结 |
 | Stage 2 | 根据 Stage 1 决定 B–F 的优先级 | Stage 1 结果 |
 | Stage 3 | 实现 P1（Handoff / Memory / Artifact）后再跑 B/D | P1 完成 |
 | Stage 4 | C/E/F 按需 | Grader V2 / 长上下文案例 / Raw tools |
@@ -457,7 +483,7 @@ Task Success 保留为总体结果指标，但不再单独用于判断架构优�
 | 决策 | 建议 |
 |---|---|
 | 是否采用 Vanilla Baseline vs Full | 建议采用；否则只能证明“单模块有无贡献”，不能回答“整套 Runtime 是否值得” |
-| Hard Set 8 + 4 Fixture | 同意；分布按故障边界，不机械 2/2/2/2 |
+| Coverage Set 8 + 5 scored + 1 control Fixture | 同意；扫描后分布为 2/2/1/3，Backend 由 Fixture 覆盖 |
 | 指标分层 | 同意；Task Success 保留，不作为唯一判据 |
 | Stage 1 只跑 0 + A | 同意；B–F 视结果再定 |
 | B 前置完整 HandoffPacket | 同意；否则 B 无意义 |
@@ -473,7 +499,7 @@ Task Success 保留为总体结果指标，但不再单独用于判断架构优�
 
 | 风险 | 控制 |
 |---|---|
-| Hard Set 过拟合 | 冻结后不调 Prompt；开发只用 dev fixtures |
+| Coverage Set 过拟合 | 冻结后不调 Prompt；开发只用 dev fixtures |
 | Baseline vs Full 混淆归因 | 明确只作整体结论；单模块贡献用 Full-minus-one |
 | Single vs Multi 与 Handoff 耦合 | 用 B 单独量化 Handoff；报告注明耦合 |
 | 预算不公平 | 统一总 token/time；记录 budget_profile |
@@ -490,6 +516,6 @@ Task Success 保留为总体结果指标，但不再单独用于判断架构优�
 - 本文档是设计稿，未改 Runtime；
 - V2-0 扫描未完成（raw 不可达，API 限额，jsDelivr 可用）；
 - `pilot-v1.4` 与 `af06501` 保持不变；
-- 下一步：审核本文档 → V2-0 扫描 → 冻结 Hard Set → Grader V2 → Stage 1（Experiment 0 + A）。
+- 下一步：审核本文档 + V2-0 报告 → 冻结 Coverage Set → P1 → Grader V2 → Stage 1（Experiment 0 + A）。
 
 **最终叙事目标**：不是证明 Multi-Agent 一定赢，而是回答“在什么任务条件下，Memory、Handoff、Compaction、Verifier 和专业工具分别产生什么收益、付出什么成本”。

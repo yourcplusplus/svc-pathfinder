@@ -1,0 +1,140 @@
+{
+  "stats": {
+    "all_cases": 91,
+    "in_scope": 72,
+    "gateway_excluded": 19,
+    "env_adjacent": 8,
+    "by_fault_type": {
+      "env": 8,
+      "port": 14,
+      "protocol": 8,
+      "selector": 24,
+      "gateway": 19,
+      "dns": 18
+    },
+    "score_stats": {
+      "min": 16.0,
+      "median": 17.7,
+      "max": 19.3,
+      "mean": 17.886
+    },
+    "milestone_stats": {
+      "min": 3,
+      "median": 4.0,
+      "max": 4,
+      "mean": 3.889
+    },
+    "tool_diversity_stats": {
+      "min": 4,
+      "median": 6.0,
+      "max": 6,
+      "mean": 5.903
+    },
+    "evidence_slots_stats": {
+      "min": 8,
+      "median": 13.0,
+      "max": 18,
+      "mean": 13.292
+    },
+    "dependency_depth_stats": {
+      "min": 2,
+      "median": 4.0,
+      "max": 4,
+      "mean": 3.528
+    },
+    "service_spread_stats": {
+      "min": 1,
+      "median": 2.0,
+      "max": 4,
+      "mean": 2.139
+    }
+  },
+  "regression": {
+    "boutique/service/13": {
+      "score": 19.2,
+      "milestone_count": 4,
+      "tool_diversity": 6,
+      "evidence_slots": 11,
+      "pattern_count": 5,
+      "dependency_depth": 4,
+      "service_spread": 3
+    },
+    "boutique/service/18": {
+      "score": 18.2,
+      "milestone_count": 4,
+      "tool_diversity": 6,
+      "evidence_slots": 11,
+      "pattern_count": 3,
+      "dependency_depth": 4,
+      "service_spread": 3
+    },
+    "boutique/service/23": {
+      "score": 17.7,
+      "milestone_count": 4,
+      "tool_diversity": 6,
+      "evidence_slots": 16,
+      "pattern_count": 2,
+      "dependency_depth": 4,
+      "service_spread": 3
+    },
+    "boutique/service/33": {
+      "score": 18.8,
+      "milestone_count": 4,
+      "tool_diversity": 6,
+      "evidence_slots": 18,
+      "pattern_count": 5,
+      "dependency_depth": 4,
+      "service_spread": 2
+    },
+    "boutique/service/37": {
+      "score": 19.3,
+      "milestone_count": 4,
+      "tool_diversity": 6,
+      "evidence_slots": 18,
+      "pattern_count": 7,
+      "dependency_depth": 4,
+      "service_spread": 2
+    },
+    "trainticket/service/21": {
+      "score": 16.3,
+      "milestone_count": 4,
+      "tool_diversity": 6,
+      "evidence_slots": 8,
+      "pattern_count": 2,
+      "dependency_depth": 3,
+      "service_spread": 1
+    }
+  },
+  "selection": {
+    "backend_not_ready_public_cases": 0,
+    "backend_not_ready_gap": true,
+    "fallback": "3 DNS + backend_not_ready fixture",
+    "selected_count": 8,
+    "type_counts": {
+      "selector": 2,
+      "port": 2,
+      "protocol": 1,
+      "dns": 3
+    },
+    "unique_targets": true,
+    "relaxed_uniqueness": false,
+    "regression_pairs_excluded": [
+      "dns:app/ts-basic-service",
+      "port:app/currencyservice",
+      "port:app/productcatalogservice",
+      "protocol:app/adservice",
+      "selector:app/checkoutservice",
+      "selector:app/redis-cart"
+    ]
+  },
+  "selected": [
+    "boutique/service/34",
+    "boutique/service/36",
+    "boutique/service/16",
+    "boutique/service/9",
+    "boutique/service/30",
+    "trainticket/service/20",
+    "trainticket/service/35",
+    "trainticket/service/23"
+  ]
+}
