@@ -388,7 +388,26 @@ class AgentLoop:
             status = final.status
             open_questions = list(final.open_questions)
             contradiction_strings = list(final.contradictions)
+            allowed_categories = getattr(spec, "allowed_categories", None)
             for raw in final.findings:
+                if allowed_categories is not None and raw.hypothesis not in allowed_categories:
+                    # Outside this agent's authority: keep the observation as an
+                    # open question so it cannot outrank the owning specialist.
+                    open_questions.append(
+                        f"out-of-scope hypothesis {raw.hypothesis.value} "
+                        f"(confidence {raw.confidence}), noted but not claimed: "
+                        f"{raw.explanation[:200]} [{', '.join(raw.evidence_ids)}]"
+                    )
+                    self.session.append(
+                        "demoted_finding",
+                        spec.name,
+                        {
+                            "hypothesis": raw.hypothesis.value,
+                            "confidence": raw.confidence,
+                        },
+                        evidence_ids=list(raw.evidence_ids),
+                    )
+                    continue
                 known_ids = [i for i in raw.evidence_ids if store.maybe_get(i) is not None]
                 if not known_ids:
                     open_questions.append(

@@ -7,7 +7,11 @@ change Service configuration and does not diagnose DNS or NetworkPolicy.
 from __future__ import annotations
 
 from svc_pathfinder.runtime.loop import AgentLoop
-from svc_pathfinder.runtime.schema import SpecialistResult, SpecialistTask
+from svc_pathfinder.runtime.schema import (
+    RootCauseCategory,
+    SpecialistResult,
+    SpecialistTask,
+)
 from svc_pathfinder.specialists.base import SpecialistSpec
 
 SYSTEM_PROMPT = """You are the Backend Workload Agent for Kubernetes Service connectivity.
@@ -65,6 +69,11 @@ SPEC = SpecialistSpec(
     ),
     max_steps=8,
     max_tool_calls=6,
+    # A port mismatch seen from the Pod side is a cross-check for the Service
+    # agent (reported as an open question), never this agent's root cause.
+    allowed_categories=frozenset(
+        {RootCauseCategory.ENDPOINTS_NOT_READY, RootCauseCategory.UNKNOWN}
+    ),
 )
 
 

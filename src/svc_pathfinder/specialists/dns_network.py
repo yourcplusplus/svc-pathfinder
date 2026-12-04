@@ -7,7 +7,11 @@ expected port, or is DNS / NetworkPolicy blocking it?
 from __future__ import annotations
 
 from svc_pathfinder.runtime.loop import AgentLoop
-from svc_pathfinder.runtime.schema import SpecialistResult, SpecialistTask
+from svc_pathfinder.runtime.schema import (
+    RootCauseCategory,
+    SpecialistResult,
+    SpecialistTask,
+)
 from svc_pathfinder.specialists.base import SpecialistSpec
 
 SYSTEM_PROMPT = """You are the DNS & Network Agent for Kubernetes Service connectivity.
@@ -78,6 +82,13 @@ SPEC = SpecialistSpec(
     ),
     max_steps=8,
     max_tool_calls=7,
+    allowed_categories=frozenset(
+        {
+            RootCauseCategory.DNS_RESOLUTION_FAILURE,
+            RootCauseCategory.NETWORK_POLICY_DENY,
+            RootCauseCategory.UNKNOWN,
+        }
+    ),
 )
 
 

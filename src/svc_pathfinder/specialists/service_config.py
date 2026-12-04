@@ -7,7 +7,11 @@ point at the intended Pods and ports? It does not diagnose Pod readiness or DNS.
 from __future__ import annotations
 
 from svc_pathfinder.runtime.loop import AgentLoop
-from svc_pathfinder.runtime.schema import SpecialistResult, SpecialistTask
+from svc_pathfinder.runtime.schema import (
+    RootCauseCategory,
+    SpecialistResult,
+    SpecialistTask,
+)
 from svc_pathfinder.specialists.base import SpecialistSpec
 
 SYSTEM_PROMPT = """You are the Service Configuration Agent for Kubernetes Service connectivity.
@@ -73,6 +77,16 @@ SPEC = SpecialistSpec(
     ),
     max_steps=8,
     max_tool_calls=6,
+    allowed_categories=frozenset(
+        {
+            RootCauseCategory.SERVICE_SELECTOR_MISMATCH,
+            RootCauseCategory.SERVICE_PORT_MISMATCH,
+            RootCauseCategory.SERVICE_PROTOCOL_MISMATCH,
+            RootCauseCategory.ENDPOINTS_NOT_READY,
+            RootCauseCategory.CLIENT_ADDRESS_MISCONFIG,
+            RootCauseCategory.UNKNOWN,
+        }
+    ),
 )
 
 
