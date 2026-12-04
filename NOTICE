@@ -1,0 +1,14 @@
+SvcPathfinder
+Copyright (c) 2026 SvcPathfinder contributors
+
+This product includes software derived from KubeIntellect v2:
+  https://github.com/MSKazemi/KubeIntellect
+  Commit ca26ab71f6a2be62162aa047d959a03051ed1451
+  MIT License, Copyright (c) 2026 Mohsen Seyedkazemi Ardebili
+
+The original MIT license text is retained in LICENSE. SvcPathfinder is an
+independent project: the platform layer, generic Kubernetes fault playbooks, and
+all cluster-mutating operations of the upstream project were removed.
+
+See THIRD_PARTY_NOTICES.md for design references and datasets used during
+development. No code from OpsLens (which has no license file) was copied.

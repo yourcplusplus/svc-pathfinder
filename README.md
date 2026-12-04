@@ -1,0 +1,75 @@
+# SvcPathfinder
+
+**Evidence-grounded multi-agent runtime for Kubernetes Service connectivity diagnosis.**
+
+Given an incident like *"Pod A cannot reach Service B"*, SvcPathfinder runs a bounded
+investigation with three domain specialists, records every piece of evidence with
+provenance, and emits a diagnosis report that is explicitly `CONFIRMED`, `PROBABLE`,
+or `INSUFFICIENT_EVIDENCE`.
+
+This is a focused runtime project, not a Kubernetes platform and not an AIOps product.
+
+## Scope
+
+In scope:
+
+- Service selector mismatch
+- Service port / targetPort mismatch
+- Service protocol mismatch
+- Endpoints not ready / backend Pod not ready
+- DNS resolution failure
+- NetworkPolicy deny
+- Read-only diagnostic tools, fixture and snapshot backends
+
+Out of scope (by design):
+
+- Full Kubernetes troubleshooting (scheduling, storage, control plane, nodes)
+- Ingress / Gateway / Service Mesh / CNI internals
+- Prometheus / Loki / Grafana deployment
+- Any write operation, auto-remediation, or operator
+- Real production clusters (Kind is optional, two objects only)
+- Multi-tenant dashboard / SaaS
+
+## Architecture
+
+```text
+Incident
+  → Coordinator (triage / plan / route)
+  → Specialist Investigation (Service Config / Backend Workload / DNS & Network)
+  → Evidence Aggregation
+  → Deterministic Verifier
+  → Diagnosis Report (CONFIRMED | PROBABLE | INSUFFICIENT_EVIDENCE)
+```
+
+All four agents share one `AgentLoop`, one context assembler, one memory layer, and
+one guardrail pipeline. Per-agent tool permissions are enforced before execution,
+not requested in a prompt.
+
+## Status
+
+| Phase | State | Evidence |
+|---|---|---|
+| Phase 0 — read-only audit | done | `docs/SOURCE_AUDIT.md` and companion docs |
+| Phase 1 — fork / prune / baseline tests | done | baseline `259 passed, 5 skipped`; see `baseline/PROVENANCE.md` |
+| Phase 2 — runtime vertical slice | in progress | `docs/RUNTIME_SLICES.md` |
+
+Nothing in this repository claims a diagnostic result that has not been run.
+
+## Quickstart
+
+```bash
+uv venv .venv --python 3.12
+uv pip install --python .venv/bin/python -e ".[dev]"
+.venv/bin/python -m pytest -q
+```
+
+## Dataset
+
+Evaluation uses [Cloud-OpsBench](https://github.com/LLM4Ops/Cloud-OpsBench) as an
+**external, local-only** dataset. Raw snapshots are not redistributed here; see
+`THIRD_PARTY_NOTICES.md`.
+
+## License
+
+MIT. The original KubeIntellect v2 copyright notice is retained in `LICENSE`.
+See `NOTICE` and `THIRD_PARTY_NOTICES.md` for derivation and references.
