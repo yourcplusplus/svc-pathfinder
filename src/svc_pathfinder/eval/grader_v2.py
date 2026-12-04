@@ -29,6 +29,22 @@ from svc_pathfinder.runtime.schema import (
 
 # ── labels ────────────────────────────────────────────────────────────────────
 
+# Bumped whenever a metric's meaning changes, so frozen evidence can be told
+# apart. 2.1: only finding-cited evidence counts; UNAVAILABLE-derived evidence
+# is excluded; handoff_relevance / target_correct are declared degenerate.
+GRADER_REVISION = "2.1"
+
+# Metrics that carry no information with the current runtime. They stay in the
+# grade for compatibility but are kept out of the Stage 1 tables and the gate.
+DEGENERATE_METRICS: dict[str, str] = {
+    "handoff_relevance": (
+        "receivers cannot resolve upstream evidence ids (per-agent EvidenceStore, "
+        "agent-prefixed ids), so the value is structurally 0; the handoff is a text relay"
+    ),
+    "target_correct": "Finding.target is always the task target; equals root_cause_correct",
+    "joint_rca_correct": "equals root_cause_correct while target_correct is degenerate",
+}
+
 LABEL_TO_CATEGORY: dict[str, RootCauseCategory] = {
     "service_selector_mismatch": RootCauseCategory.SERVICE_SELECTOR_MISMATCH,
     "service_port_mapping_mismatch": RootCauseCategory.SERVICE_PORT_MISMATCH,
@@ -217,12 +233,18 @@ def replay_observations(
                 try:
                     parsed = tool.args_model.model_validate(args)
                     result = tool.run(backend, parsed)
-                    output_text = json.dumps(
-                        {"summary": result.summary, "data": result.data},
-                        ensure_ascii=False,
-                        default=str,
-                        sort_keys=True,
-                    )
+                    if result.status == ToolStatus.UNAVAILABLE:
+                        # The run predates the UNAVAILABLE status and turned a
+                        # missing capability into NO_DATA evidence. Replayed
+                        # under current semantics it is not an observation.
+                        status = ToolStatus.UNAVAILABLE
+                    else:
+                        output_text = json.dumps(
+                            {"summary": result.summary, "data": result.data},
+                            ensure_ascii=False,
+                            default=str,
+                            sort_keys=True,
+                        )
                     if result.resource is not None:
                         resources = [result.resource.name]
                 except Exception as exc:  # noqa: BLE001 - replay must not crash the grader
@@ -423,9 +445,29 @@ def compute_closure(
     }
 
 
-def _cited_kinds(report: DiagnosisReport, evidence_index: dict[str, Evidence]) -> Counter:
+def unavailable_evidence_ids(observations: Iterable[ToolObservation]) -> set[str]:
+    """Evidence produced by calls the backend could not answer (ToolStatus.UNAVAILABLE).
+
+    Current runs create no Evidence for such calls; older runs did (as NO_DATA), so
+    replays must exclude those ids from every closure count.
+    """
+    return {
+        evidence_id
+        for item in observations
+        if item.status == ToolStatus.UNAVAILABLE
+        for evidence_id in item.evidence_ids
+    }
+
+
+def _cited_kinds(
+    report: DiagnosisReport,
+    evidence_index: dict[str, Evidence],
+    unavailable_ids: set[str] | None = None,
+) -> Counter:
     kinds: Counter = Counter()
     for ref in list(report.supporting_evidence) + list(report.conflicting_evidence):
+        if unavailable_ids and ref.evidence_id in unavailable_ids:
+            continue
         evidence = evidence_index.get(ref.evidence_id)
         if evidence is not None:
             kinds[evidence.kind.value] += 1
@@ -436,7 +478,15 @@ def _closure_from_required(
     report: DiagnosisReport,
     evidence_index: dict[str, Evidence],
     required: list[tuple[str, str]],
+    unavailable_ids: set[str] | None = None,
 ) -> dict[str, Any]:
+    excluded = sorted(
+        {
+            ref.evidence_id
+            for ref in list(report.supporting_evidence) + list(report.conflicting_evidence)
+            if unavailable_ids and ref.evidence_id in unavailable_ids
+        }
+    )
     if not required:
         return {
             "required_evidence_closure": None,
@@ -445,10 +495,11 @@ def _closure_from_required(
             "required_evidence_required": {},
             "required_evidence_cited": {},
             "required_evidence_source": None,
+            "excluded_unavailable_cited": excluded,
             "null_reason": "no_required_evidence",
         }
     need = Counter(kind for kind, _ in required)
-    have = _cited_kinds(report, evidence_index)
+    have = _cited_kinds(report, evidence_index, unavailable_ids)
     matched = sum(min(count, have[kind]) for kind, count in need.items())
     total = sum(need.values())
     missing = [
@@ -469,6 +520,7 @@ def _closure_from_required(
         "required_evidence_required": dict(sorted(need.items())),
         "required_evidence_cited": dict(sorted(have.items())),
         "required_evidence_source": None,
+        "excluded_unavailable_cited": excluded,
         "null_reason": None,
     }
 
@@ -477,12 +529,15 @@ def compute_required_evidence_closure(
     report: DiagnosisReport,
     case: dict[str, Any],
     evidence_index: dict[str, Evidence],
+    unavailable_ids: set[str] | None = None,
 ) -> dict[str, Any]:
     """Main Stage 1 closure: case manifest required evidence, kind-count based.
 
     Falls back to ``REQUIRED_EVIDENCE[root_cause]`` only when the case manifest
     has no ``required_evidence``. ``minimal_evidence_closure`` is always the
-    category-level verifier requirement and is auxiliary.
+    category-level verifier requirement and is auxiliary. Evidence ids in
+    ``unavailable_ids`` come from calls the backend could not answer and never
+    count.
     """
     manifest_required = [
         (str(item.get("kind")), str(item.get("description", "")))
@@ -490,7 +545,7 @@ def compute_required_evidence_closure(
         if item.get("kind")
     ]
     if manifest_required:
-        result = _closure_from_required(report, evidence_index, manifest_required)
+        result = _closure_from_required(report, evidence_index, manifest_required, unavailable_ids)
         result["required_evidence_source"] = "case_manifest"
     else:
         category = _category_from_label(case.get("root_cause"))
@@ -501,7 +556,7 @@ def compute_required_evidence_closure(
                 key=lambda item: item.value,
             )
         ] if category is not None else []
-        result = _closure_from_required(report, evidence_index, fallback)
+        result = _closure_from_required(report, evidence_index, fallback, unavailable_ids)
         result["required_evidence_source"] = "verifier_required" if fallback else None
 
     category = _category_from_label(case.get("root_cause"))
@@ -512,7 +567,7 @@ def compute_required_evidence_closure(
             key=lambda item: item.value,
         )
     ] if category is not None else []
-    minimal_result = _closure_from_required(report, evidence_index, minimal)
+    minimal_result = _closure_from_required(report, evidence_index, minimal, unavailable_ids)
     result["minimal_evidence_closure"] = minimal_result["required_evidence_closure"]
     result["minimal_evidence_coverage"] = minimal_result["required_evidence_coverage"]
     result["minimal_evidence_missing"] = minimal_result["required_evidence_missing"]
@@ -794,8 +849,9 @@ def grade_run_v2(
     observation_list = observations or build_observations_from_run(run)
     events = _trace_events(run)
     closure = compute_closure(label, observation_list)
+    unavailable = unavailable_evidence_ids(observation_list)
     required_closure = compute_required_evidence_closure(
-        run.report, case, evidence_index
+        run.report, case, evidence_index, unavailable
     )
     efficiency = compute_evidence_efficiency(
         run.report, observation_list, closure.get("witness") or {}
@@ -812,6 +868,9 @@ def grade_run_v2(
     base.update(
         {
             "grader_version": 2,
+            "grader_revision": GRADER_REVISION,
+            "unavailable_evidence_ids": sorted(unavailable),
+            "degenerate_metrics": DEGENERATE_METRICS,
             "profile": profile,
             "domain_v2": {
                 "required_evidence_closure": required_closure[
@@ -980,7 +1039,10 @@ def grade_artifacts_v2(
     observations = replay_observations(report, dataset_root, case["case_id"])
     old = _old_domain_from_artifacts(report, case, events, evidence_index, historical)
     closure = compute_closure(label, observations)
-    required_closure = compute_required_evidence_closure(report, case, evidence_index)
+    unavailable = unavailable_evidence_ids(observations)
+    required_closure = compute_required_evidence_closure(
+        report, case, evidence_index, unavailable
+    )
     efficiency = compute_evidence_efficiency(
         report, observations, closure.get("witness") or {}
     )
@@ -995,6 +1057,9 @@ def grade_artifacts_v2(
     recall = compute_memory_recall(cited_ids, evidence_index)
     result = {
         "grader_version": 2,
+        "grader_revision": GRADER_REVISION,
+        "unavailable_evidence_ids": sorted(unavailable),
+        "degenerate_metrics": DEGENERATE_METRICS,
         "run_id": historical.get("run_id", run_path.name),
         "case_id": case.get("case_id"),
         "case_key": case.get("id"),

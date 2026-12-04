@@ -282,11 +282,10 @@ class CloudOpsBenchBackend:
             "conditions": [],
         }
 
-    def get_events(self, namespace: str, kind: str, name: str) -> list[dict[str, Any]]:
-        raw = self._resources("events", namespace)
-        if not isinstance(raw, str):
-            return []
-        return []
+    def get_events(self, namespace: str, kind: str, name: str) -> list[dict[str, Any]] | None:
+        # The snapshot has no Events output, so "no events" cannot be told apart
+        # from "not collected": report the capability as unavailable.
+        return None
 
     def get_logs(
         self,

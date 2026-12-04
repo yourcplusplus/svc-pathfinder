@@ -134,7 +134,10 @@ def _rule_allows(
 
 class NetDnsLookup(DiagnosticTool):
     name = "net_dns_lookup"
-    description = "Resolve a Service name from a source Pod; reports RESOLVED / NXDOMAIN / SERVFAIL / TIMEOUT."
+    description = (
+        "Resolve a Service name from a source Pod; reports RESOLVED / NXDOMAIN / SERVFAIL / "
+        "TIMEOUT. Returns UNAVAILABLE when the backend has no DNS query capability."
+    )
     args_model = DnsLookupArgs
     evidence_kind = EvidenceKind.DNS
 
@@ -145,14 +148,25 @@ class NetDnsLookup(DiagnosticTool):
         summary = f"DNS {args.from_pod} -> {args.host}: {result}"
         if addrs:
             summary += f" [{', '.join(map(str, addrs))}]"
+        resource = ResourceRef(kind="DNSQuery", namespace=args.namespace, name=args.host)
         if result in {"NO_TOOL", "NO_DATA"}:
-            summary += " (snapshot has no DNS query tool; this is not a resolution result)"
+            # No lookup happened: this is a missing capability, not a failed resolution.
+            summary += " (this backend cannot run DNS queries; this is not a resolution result)"
+            return ToolResult(
+                status=ToolStatus.UNAVAILABLE,
+                summary=summary,
+                source=backend.source,
+                timestamp=backend.timestamp,
+                resource=resource,
+                error_code="NO_TOOL",
+                data=entry,
+            )
         return ToolResult(
-            status=ToolStatus.SUCCESS if result not in {"NO_TOOL", "NO_DATA"} else ToolStatus.NO_DATA,
+            status=ToolStatus.SUCCESS,
             summary=summary,
             source=backend.source,
             timestamp=backend.timestamp,
-            resource=ResourceRef(kind="DNSQuery", namespace=args.namespace, name=args.host),
+            resource=resource,
             trust_level=TrustLevel.DERIVED,
             data=entry,
         )
@@ -190,6 +204,31 @@ class NetAssessDns(DiagnosticTool):
         tcp_result = str(tcp.get("result", "NO_DATA"))
         text = (logs or "").lower()
         markers = [m for m in _RESOLUTION_MARKERS if m in text]
+        resource = ResourceRef(
+            kind="DNSAssessment", namespace=args.namespace, name=args.host
+        )
+        if tcp_result in {"NO_TOOL", "NO_DATA"}:
+            # Without a connectivity observation the assessment would degrade to
+            # NO_DNS_FAULT by default; report the missing capability instead.
+            return ToolResult(
+                status=ToolStatus.UNAVAILABLE,
+                summary=(
+                    f"DNS assessment {args.workload} -> {args.host}: UNAVAILABLE; "
+                    f"TCP {args.host}:{args.port} has no data in this backend"
+                ),
+                source=backend.source,
+                timestamp=backend.timestamp,
+                resource=resource,
+                error_code="NO_TOOL",
+                data={
+                    "decision": "UNAVAILABLE",
+                    "reason": f"tcp_result={tcp_result}",
+                    "dnsPolicy": dns_policy,
+                    "nameservers": nameservers,
+                    "tcp_result": tcp_result,
+                    "log_markers": markers,
+                },
+            )
         override = dns_policy == "None" or bool(nameservers)
         tcp_failed = tcp_result in {"failed", "timeout", "refused"}
 
@@ -220,9 +259,7 @@ class NetAssessDns(DiagnosticTool):
             summary=f"DNS assessment {args.workload} -> {args.host}: {decision}; {reason}",
             source=backend.source,
             timestamp=backend.timestamp,
-            resource=ResourceRef(
-                kind="DNSAssessment", namespace=args.namespace, name=args.host
-            ),
+            resource=resource,
             trust_level=TrustLevel.DERIVED,
             data={
                 "decision": decision,

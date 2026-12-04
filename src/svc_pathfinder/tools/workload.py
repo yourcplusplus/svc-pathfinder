@@ -141,12 +141,29 @@ class WlCheckReadiness(DiagnosticTool):
 
 class WlGetEvents(DiagnosticTool):
     name = "wl_get_events"
-    description = "Read Kubernetes Events for one object, with type/reason/message."
+    description = (
+        "Read Kubernetes Events for one object, with type/reason/message. Returns UNAVAILABLE "
+        "when the backend has no Events data at all."
+    )
     args_model = GetEventsArgs
     evidence_kind = EvidenceKind.EVENT
 
     def run(self, backend: DiagnosticBackend, args: GetEventsArgs) -> ToolResult:
         events = backend.get_events(args.namespace, args.kind, args.name)
+        resource = ResourceRef(kind=args.kind, namespace=args.namespace, name=args.name)
+        if events is None:
+            # Capability missing, not "no events": this must not become Evidence.
+            return ToolResult(
+                status=ToolStatus.UNAVAILABLE,
+                summary=(
+                    f"{backend.source} cannot read Events for {args.kind}/{args.name}; "
+                    "treat this as unknown, not as 'no events'"
+                ),
+                source=backend.source,
+                timestamp=backend.timestamp,
+                resource=resource,
+                error_code="NO_TOOL",
+            )
         warnings = [e for e in events if str(e.get("type", "")).lower() == "warning"]
         summary = f"{len(events)} event(s) for {args.kind}/{args.name}, {len(warnings)} warning"
         if warnings:
@@ -158,7 +175,7 @@ class WlGetEvents(DiagnosticTool):
             summary=summary,
             source=backend.source,
             timestamp=backend.timestamp,
-            resource=ResourceRef(kind=args.kind, namespace=args.namespace, name=args.name),
+            resource=resource,
             trust_level=TrustLevel.AUTHORITATIVE,
             data=events,
         )

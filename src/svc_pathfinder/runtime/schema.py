@@ -57,7 +57,13 @@ class AgentStatus(StrEnum):
 
 class ToolStatus(StrEnum):
     SUCCESS = "SUCCESS"
+    # The query ran and the answer is empty (e.g. no ready endpoints): that
+    # absence is itself an observation, so it still produces Evidence.
     NO_DATA = "NO_DATA"
+    # The backend cannot answer this query at all (tool missing in the snapshot,
+    # capability unsupported). No observation was made, so no Evidence is created
+    # and the grader must not count it.
+    UNAVAILABLE = "UNAVAILABLE"
     ERROR = "ERROR"
     TIMEOUT = "TIMEOUT"
     FORBIDDEN = "FORBIDDEN"
