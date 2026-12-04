@@ -274,6 +274,47 @@ def write_run(run_dir: Path, run: CoordinatorRun, grade: dict[str, Any]) -> None
             handle.write(event.model_dump_json() + "\n")
 
 
+def write_observations(run_dir: Path, run: CoordinatorRun) -> None:
+    """Persist executed tool output text so a run can be re-graded offline."""
+    with (run_dir / "observations.jsonl").open("w") as handle:
+        for result in run.results:
+            for observation in result.observations:
+                handle.write(observation.model_dump_json() + "\n")
+
+
+def task_budget_profile(profile_name: str, config: RuntimeConfig) -> dict[str, int | str]:
+    """The task-scoped budget: one pool per run, shared by all of its agents."""
+    profile = get_profile(profile_name)
+    return {
+        "scope": "task",
+        "input_tokens": profile.max_total_input_tokens,
+        "output_tokens": profile.max_total_output_tokens,
+        "tool_calls": profile.max_tool_calls,
+        "wall_clock_seconds": config.wall_clock_seconds,
+    }
+
+
+def used_budget(run: CoordinatorRun) -> dict[str, int]:
+    """Total task consumption; multi runs read the Coordinator-owned shared budget."""
+    used = run.task_budget_used
+    if used is None:
+        results = run.results
+        return {
+            "input_tokens": sum(result.budget_used.input_tokens for result in results),
+            "output_tokens": sum(result.budget_used.output_tokens for result in results),
+            "llm_calls": sum(result.budget_used.llm_calls for result in results),
+            "tool_calls": sum(result.budget_used.tool_calls for result in results),
+            "wall_clock_ms": max((result.budget_used.wall_clock_ms for result in results), default=0),
+        }
+    return {
+        "input_tokens": used.input_tokens,
+        "output_tokens": used.output_tokens,
+        "llm_calls": used.llm_calls,
+        "tool_calls": used.tool_calls,
+        "wall_clock_ms": used.wall_clock_ms,
+    }
+
+
 async def run_experiment(
     *,
     experiment_id: str,
