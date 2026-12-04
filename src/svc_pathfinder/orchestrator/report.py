@@ -84,14 +84,24 @@ def build_report(
             seen.add(ev.id)
 
     conflicting: list[EvidenceRef] = []
+    seen_conflicts: set[tuple[str, str]] = set()
+
+    def add_conflict(ref: EvidenceRef) -> None:
+        key = (ref.evidence_id, ref.summary)
+        if key not in seen_conflicts:
+            seen_conflicts.add(key)
+            conflicting.append(ref)
+
     for result in results:
         for ev in result.evidence:
             if ev.contradicts:
-                conflicting.append(EvidenceRef(evidence_id=ev.id, summary=ev.summary))
-            for contradiction in result.contradictions:
-                conflicting.append(
-                    EvidenceRef(evidence_id="contradiction", summary=contradiction.summary)
-                )
+                add_conflict(EvidenceRef(evidence_id=ev.id, summary=ev.summary))
+
+    analyst_notes: list[str] = []
+    for result in results:
+        for contradiction in result.contradictions:
+            if contradiction.summary not in analyst_notes:
+                analyst_notes.append(contradiction.summary)
 
     unresolved = [q for r in results for q in r.open_questions]
     unresolved += [reason for reason in verdict.reasons if reason not in unresolved]
@@ -139,9 +149,12 @@ def build_report(
         for a, r in _ACTIONS.get(root_cause.category if root_cause else RootCauseCategory.UNKNOWN, [])
     ]
 
-    if status == ReportStatus.CONFIRMED and (conflicting or unresolved):
+    if status == ReportStatus.CONFIRMED and conflicting:
         status = ReportStatus.PROBABLE
         confidence = min(confidence, 0.7)
+
+    if status == ReportStatus.CONFIRMED and unresolved:
+        rationale += "; open follow-ups do not affect the confirmed root cause"
 
     if status == ReportStatus.PROBABLE and not unresolved and not conflicting:
         unresolved = ["the verifier downgraded the finding; re-check the missing evidence"]
@@ -156,6 +169,7 @@ def build_report(
         confidence=confidence,
         confidence_rationale=rationale,
         unresolved_questions=unresolved,
+        analyst_notes=analyst_notes,
         recommended_actions=actions,
         investigation_trace=trace,
         provenance=provenance,

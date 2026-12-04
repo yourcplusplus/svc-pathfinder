@@ -7,6 +7,7 @@ from svc_pathfinder.runtime.schema import (
     DiagnosisReport,
     Evidence,
     EvidenceKind,
+    EvidenceRef,
     Finding,
     HandoffPacket,
     Provenance,
@@ -56,7 +57,24 @@ def test_finding_requires_at_least_one_evidence_id():
         )
 
 
-def test_confirmed_report_rejects_unresolved_questions():
+def test_confirmed_report_allows_non_blocking_followups():
+    report = DiagnosisReport(
+        incident_id="inc-1",
+        status=ReportStatus.CONFIRMED,
+        incident_summary="pod cannot reach payments",
+        root_cause=RootCause(
+            category=RootCauseCategory.SERVICE_SELECTOR_MISMATCH,
+            explanation="selector mismatch",
+        ),
+        confidence=0.9,
+        confidence_rationale="all required evidence present",
+        unresolved_questions=["when did the selector change?"],
+        provenance=_provenance(),
+    )
+    assert report.status == ReportStatus.CONFIRMED
+
+
+def test_confirmed_report_rejects_conflicting_evidence():
     with pytest.raises(ValidationError):
         DiagnosisReport(
             incident_id="inc-1",
@@ -66,9 +84,9 @@ def test_confirmed_report_rejects_unresolved_questions():
                 category=RootCauseCategory.SERVICE_SELECTOR_MISMATCH,
                 explanation="selector mismatch",
             ),
+            conflicting_evidence=[EvidenceRef(evidence_id="ev-1", summary="endpoint ready")],
             confidence=0.9,
             confidence_rationale="all required evidence present",
-            unresolved_questions=["did DNS work?"],
             provenance=_provenance(),
         )
 

@@ -192,11 +192,39 @@ async def test_unknown_tool_is_blocked_but_loop_finishes():
 
 
 @pytest.mark.asyncio
-async def test_invalid_model_output_marks_partial():
-    agent_loop, _, _ = loop([LLMResponse(content="this is not json")])
+async def test_invalid_model_output_marks_partial_after_one_repair():
+    agent_loop, llm, _ = loop(
+        [
+            LLMResponse(content="this is not json"),
+            LLMResponse(content="still not json"),
+        ]
+    )
     result = await agent_loop.run(task(), SPEC)
     assert result.status == AgentStatus.PARTIAL
     assert result.error is not None and result.error.startswith("MODEL_OUTPUT_INVALID")
+    assert llm.calls[-1]["messages"][-1]["content"].startswith("Your previous response")
+
+
+@pytest.mark.asyncio
+async def test_invalid_output_is_repaired_on_second_try():
+    agent_loop, _, _ = loop(
+        [
+            LLMResponse(content="not json"),
+            LLMResponse(
+                content=json.dumps(
+                    {
+                        "status": "SUCCESS",
+                        "findings": [],
+                        "open_questions": ["no finding after repair"],
+                        "contradictions": [],
+                    }
+                )
+            ),
+        ]
+    )
+    result = await agent_loop.run(task(), SPEC)
+    assert result.status == AgentStatus.SUCCESS
+    assert result.error is None
 
 
 @pytest.mark.asyncio

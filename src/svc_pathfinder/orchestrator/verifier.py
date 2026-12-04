@@ -71,10 +71,9 @@ def _available_kinds(results: list[SpecialistResult]) -> set[EvidenceKind]:
 def verify(results: list[SpecialistResult]) -> Verdict:
     findings = [f for r in results for f in r.findings]
     partial = any(r.status != AgentStatus.SUCCESS for r in results)
-    conflicts = [c for r in results for c in r.contradictions]
-    has_conflict = bool(conflicts) or any(
-        any(e.contradicts for e in r.evidence) for r in results
-    )
+    # Model-declared contradictions are analyst notes, not evidence. Only an
+    # evidence object that explicitly contradicts a category downgrades the report.
+    has_conflict = any(e.contradicts for r in results for e in r.evidence)
 
     if not findings:
         return Verdict(

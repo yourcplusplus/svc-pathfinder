@@ -51,9 +51,13 @@ not requested in a prompt.
 |---|---|---|
 | Phase 0 — read-only audit | done | `docs/SOURCE_AUDIT.md` and companion docs |
 | Phase 1 — fork / prune / baseline tests | done | baseline `259 passed, 5 skipped`; see `baseline/PROVENANCE.md` |
-| Phase 2 — runtime vertical slice | in progress | `docs/RUNTIME_SLICES.md` |
+| Phase 2 — runtime vertical slice | done | shared loop / context / memory / guardrails; `53 passed` |
+| Phase 3 — domain workflow | done (deterministic tests) | 3 specialists + coordinator + verifier + report + snapshot adapter |
+| Phase 4 — 24 model runs | blocked on model credentials | runner/grader/manifest ready; see `docs/PROGRESS.md` |
 
 Nothing in this repository claims a diagnostic result that has not been run.
+The current test suite runs on real Cloud-OpsBench snapshots with a deterministic
+oracle; it validates the runtime and adapter, not model reasoning.
 
 ## Quickstart
 

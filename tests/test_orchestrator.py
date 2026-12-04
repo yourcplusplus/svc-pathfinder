@@ -138,7 +138,7 @@ async def test_coordinator_confirms_network_policy_deny():
 
 
 @pytest.mark.asyncio
-async def test_coordinator_downgrades_on_conflicting_evidence():
+async def test_model_declared_contradiction_is_note_not_downgrade():
     llm = ScriptedLLM(
         [
             LLMResponse(
@@ -182,6 +182,7 @@ async def test_coordinator_downgrades_on_conflicting_evidence():
                     }
                 )
             ),
+            LLMResponse(content=no_findings("dns and policy are clean")),
         ]
     )
     coordinator = Coordinator(
@@ -191,10 +192,10 @@ async def test_coordinator_downgrades_on_conflicting_evidence():
         config=RuntimeConfig(),
     )
     run = await coordinator.run(task(), provenance())
-    assert run.report.status == ReportStatus.PROBABLE
+    assert run.report.status == ReportStatus.CONFIRMED
     assert run.report.root_cause.category.value == "ENDPOINTS_NOT_READY"
-    assert run.report.conflicting_evidence
-    assert run.report.unresolved_questions
+    assert run.report.analyst_notes
+    assert not run.report.conflicting_evidence
 
 
 @pytest.mark.asyncio

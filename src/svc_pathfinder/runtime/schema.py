@@ -236,6 +236,7 @@ class DiagnosisReport(BaseModel):
     confidence: float = Field(ge=0.0, le=1.0)
     confidence_rationale: str
     unresolved_questions: list[str] = Field(default_factory=list)
+    analyst_notes: list[str] = Field(default_factory=list)
     recommended_actions: list[ReadOnlyAction] = Field(default_factory=list)
     investigation_trace: list[TraceStep] = Field(default_factory=list)
     provenance: Provenance
@@ -245,8 +246,8 @@ class DiagnosisReport(BaseModel):
         if self.status == ReportStatus.CONFIRMED:
             if self.root_cause is None:
                 raise ValueError("CONFIRMED requires a root_cause")
-            if self.conflicting_evidence or self.unresolved_questions:
-                raise ValueError("CONFIRMED cannot carry unresolved conflicts/questions")
+            if self.conflicting_evidence:
+                raise ValueError("CONFIRMED cannot carry conflicting evidence")
         if self.status == ReportStatus.PROBABLE:
             if self.root_cause is None:
                 raise ValueError("PROBABLE requires a root_cause")

@@ -4,6 +4,7 @@ from pathlib import Path
 from svc_pathfinder.eval.grader import aggregate_case, grade_run
 from svc_pathfinder.eval.manifest import build_manifest
 from svc_pathfinder.eval.runner import load_case_manifest
+from svc_pathfinder.eval.summary_md import render_summary
 from svc_pathfinder.orchestrator.coordinator import CoordinatorRun
 from svc_pathfinder.orchestrator.verifier import Verdict
 from svc_pathfinder.runtime.memory import SessionMemory
@@ -204,3 +205,40 @@ def test_manifest_records_hashes_and_runtime(tmp_path):
     assert doc["dataset"]["case_manifest_sha256"]
     assert doc["prompts"]["service_config"]
     assert doc["runtime"]["max_steps"] == 8
+
+
+def test_summary_markdown_has_per_case_and_failures():
+    summary = {
+        "experiment_id": "exp-1",
+        "model_id": "model-x",
+        "runs": 3,
+        "cases": [
+            {
+                "case_key": "C1",
+                "architecture": "multi",
+                "runs": 3,
+                "successes": 2,
+                "pass_at_3": 1,
+                "pass_pow_3": 0,
+                "root_cause_correct": 2,
+                "evidence_coverage_avg": 0.9,
+                "forbidden_hits": 0,
+                "tokens_avg": 16000,
+                "llm_calls_avg": 7,
+            }
+        ],
+        "runs_detail": [
+            {
+                "run_id": "multi-c1-r3",
+                "case_key": "C1",
+                "architecture": "multi",
+                "report_status": "PROBABLE",
+                "failure_class": "DOMAIN_WRONG_ROOT_CAUSE",
+                "domain": {"task_success": 0},
+            }
+        ],
+    }
+    md = render_summary(summary)
+    assert "Pass@3" in md
+    assert "| C1 | multi | 3 | 2/3 |" in md
+    assert "DOMAIN_WRONG_ROOT_CAUSE" in md

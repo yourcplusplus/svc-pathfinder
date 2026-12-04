@@ -166,6 +166,7 @@ class AgentLoop:
         error: str | None = None
         snapshots = 0
         force_final = False
+        repair_attempts = 0
 
         self.session.append(
             "run_start",
@@ -208,10 +209,28 @@ class AgentLoop:
             if not response.tool_calls:
                 try:
                     final = parse_final(response.content)
+                    break
                 except (json.JSONDecodeError, ValidationError, IndexError) as exc:
+                    if repair_attempts < 1 and budget.usage.steps < budget.max_steps:
+                        repair_attempts += 1
+                        self.session.append(
+                            "repair", spec.name, {"reason": str(exc)[:200]}
+                        )
+                        history.append({"role": "assistant", "content": response.content})
+                        history.append(
+                            {
+                                "role": "user",
+                                "content": (
+                                    "Your previous response was not valid JSON for the required "
+                                    "schema. Return ONLY one JSON object with keys status, findings, "
+                                    "open_questions, contradictions. No prose, no markdown fences."
+                                ),
+                            }
+                        )
+                        continue
                     error = f"MODEL_OUTPUT_INVALID: {exc}"
                     self.session.append("error", spec.name, {"error": error})
-                break
+                    break
 
             history.append(
                 {

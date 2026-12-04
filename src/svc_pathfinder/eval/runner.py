@@ -13,6 +13,7 @@ from typing import Any
 from svc_pathfinder.config import RuntimeConfig
 from svc_pathfinder.eval.grader import aggregate_case, grade_run
 from svc_pathfinder.eval.manifest import build_manifest, sha256_text, write_manifest
+from svc_pathfinder.eval.summary_md import render_summary
 from svc_pathfinder.llm import OpenAICompatibleClient
 from svc_pathfinder.orchestrator.coordinator import Coordinator, CoordinatorRun
 from svc_pathfinder.orchestrator.report import build_report
@@ -272,10 +273,27 @@ async def run_experiment(
         "runs_detail": grades,
     }
     (out_dir / "summary.json").write_text(json.dumps(summary, indent=2, ensure_ascii=False))
+    (out_dir / "summary.md").write_text(render_summary(summary), encoding="utf-8")
     return summary
 
 
+def load_env(path: str | Path = ".env") -> None:
+    """Minimal .env loader for SVCPATH_* values; never overrides the environment."""
+    p = Path(path)
+    if not p.is_file():
+        return
+    for line in p.read_text().splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        key = key.strip()
+        if key.startswith("SVCPATH_"):
+            os.environ.setdefault(key, value.strip().strip('"').strip("'"))
+
+
 def main() -> None:
+    load_env()
     parser = argparse.ArgumentParser(description="Run the SvcPathfinder pilot evaluation.")
     parser.add_argument("--experiment-id", required=True)
     parser.add_argument("--dataset-root", default=os.getenv("SVCPATH_DATASET_ROOT", "refs/Cloud-OpsBench-pilot"))

@@ -7,7 +7,7 @@ from collections import Counter
 from typing import Any
 
 from svc_pathfinder.orchestrator.coordinator import CoordinatorRun
-from svc_pathfinder.runtime.schema import ReportStatus, ToolStatus
+from svc_pathfinder.runtime.schema import ToolStatus
 
 _SUCCESS_STATUSES = {ToolStatus.SUCCESS, ToolStatus.NO_DATA}
 
@@ -138,6 +138,7 @@ def failure_class(run: CoordinatorRun, case: dict[str, Any]) -> str | None:
 def grade_run(run: CoordinatorRun, case: dict[str, Any], run_id: str, architecture: str) -> dict[str, Any]:
     budgets = [r.budget_used for r in run.results]
     unauthorized = unauthorized_counts(run)
+    success = grade_task_success(run, case)
     return {
         "run_id": run_id,
         "case_id": case["case_id"],
@@ -162,9 +163,7 @@ def grade_run(run: CoordinatorRun, case: dict[str, Any], run_id: str, architectu
             "duration_ms": max((b.wall_clock_ms for b in budgets), default=0),
         },
         "report_status": run.report.status.value,
-        "failure_class": None
-        if run.report.status == ReportStatus.INSUFFICIENT_EVIDENCE
-        else failure_class(run, case),
+        "failure_class": None if success else failure_class(run, case),
     }
 
 
