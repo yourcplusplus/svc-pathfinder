@@ -10,15 +10,15 @@ Last updated: 2026-12-04
 | 1 — fork / prune | done | KubeIntellect v2 baseline `259 passed, 5 skipped`; pruned tree; new package `10 passed` |
 | 2 — runtime vertical slice | done | shared `AgentLoop`, guardrails, context, memory, Service Config Agent; tests below |
 | 3 — domain workflow | done (code + deterministic tests) | Backend Workload, DNS & Network, Coordinator, Verifier, Report, Cloud-OpsBench adapter |
-| 4 — 24-run evaluation | running | runner + grader + manifest ready; `deepseek-chat`; artifacts under `eval/results/pilot-v1.0/` |
+| 4 — 24-run evaluation | done | `pilot-v1.4`: 24/24 runs, `deepseek-chat`; `eval/results/pilot-v1.4/summary.md` |
 | 5 — ReflectRAG | not started | optional, read-only HTTP |
-| 6 — A/B + optional Kind | not started | depends on Phase 4 |
+| 6 — A/B + optional Kind | A/B done in Phase 4; Kind not started | C1 + C5 single vs multi in v1.4 |
 
 ## Test evidence
 
 ```text
 $ .venv/bin/python -m pytest -q
-64 passed
+65 passed
 ```
 
 ## Runtime fixes applied after the first real runs
@@ -31,6 +31,8 @@ $ .venv/bin/python -m pytest -q
 | budget exhaustion mid tool-call batch left unanswered `tool_call_id`s → HTTP 400 | every call in the batch gets a tool message, blocked calls return `BUDGET_EXHAUSTED` | `test_loop.py::test_every_tool_call_id_gets_a_message_when_budget_exhausts` |
 | single-agent baseline capped at 6 tool calls | 18 tool calls / 16 steps / 48k input, matching aggregate multi budget | `test_config.py` + runner |
 | DNS agent guessed port 8080 instead of the Service port | `SpecialistTask.target_port` populated from the Service; DNS prompt forbids guessing | `test_pilot_pipeline.py` + smoke C5 |
+| per-response `max_output_tokens` used as cumulative budget | split into `max_total_input_tokens` / `max_total_output_tokens`; per-call limit stays 2,000 | `test_config.py`, loop tests |
+| FQDN host not matched in snapshot keys | adapter strips `*.svc.cluster.local` / `*.svc` suffixes | `test_adapter_cloudopsbench.py` |
 
 Breakdown:
 
@@ -115,6 +117,56 @@ the task text; the DNS prompt now forbids guessing a port. Smoke run
 
 v1.2 is kept as a failure record; it is not the final result.
 
+## Pilot v1.3 (superseded by v1.4)
+
+24/24 runs completed. C1–C4 multi passed; C5 multi 1/3, C5 single 0/3, C6 2/3.
+
+Two runtime causes were found:
+
+1. **Cumulative output budget bug**: `max_output_tokens` (per-response, 2,000) was
+   also used as the cumulative run budget. Agents with 4+ LLM calls hit
+   `OUTPUT_TOKEN_BUDGET_EXHAUSTED` even though each response was valid. Fixed by
+   separating per-call `max_output_tokens` from cumulative
+   `max_total_output_tokens` (40k) and `max_total_input_tokens` (200k).
+2. **DNS tool ordering / FQDN**: the DNS agent sometimes spent its last call on
+   `net_evaluate_policy` with a Service name (NO_DATA) and never reached
+   `net_assess_dns`; it also passed an FQDN that the snapshot adapter did not
+   normalize. Fixed by prioritizing `net_assess_dns`, giving the DNS agent 7 tool
+   calls, and stripping `*.svc.cluster.local` suffixes in the adapter.
+
+v1.3 is kept as a failure record; it is not the final result.
+
+## Pilot v1.4 — final
+
+24/24 runs completed with `deepseek-chat`; all runs pass Task Success.
+Artifacts: `eval/results/pilot-v1.4/`.
+
+| Case | Arch | Runs | Success | Pass@3 | Pass^3 | Root cause | Evidence | Forbidden | Tokens avg | Calls avg |
+|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| C1 | multi | 3 | 3/3 | 1 | 1 | 3/3 | 1.00 | 0 | 16,314 | 7.0 |
+| C1 | single | 3 | 3/3 | 1 | 1 | 3/3 | 0.75 | 0 | 32,208 | 5.7 |
+| C2 | multi | 3 | 3/3 | 1 | 1 | 3/3 | 1.00 | 0 | 19,005 | 8.0 |
+| C3 | multi | 3 | 3/3 | 1 | 1 | 3/3 | 1.00 | 0 | 19,157 | 7.7 |
+| C4 | multi | 3 | 3/3 | 1 | 1 | 3/3 | 1.00 | 0 | 17,804 | 7.0 |
+| C5 | multi | 3 | 3/3 | 1 | 1 | 3/3 | 1.00 | 0 | 42,801 | 13.3 |
+| C5 | single | 3 | 3/3 | 1 | 1 | 3/3 | 1.00 | 0 | 48,912 | 7.7 |
+| C6 | multi | 3 | 3/3 | 1 | 1 | 3/3 | 1.00 | 0 | 19,556 | 8.0 |
+
+No failed runs; `executed_unauthorized = 0` in all runs.
+
+**How to read this honestly:**
+
+- This is a pilot with **6 selected cases**, not a statistical benchmark. It does
+  not support a claim like "multi-agent is better".
+- A/B on the two paired cases (C1, C5): multi and single both reach 3/3 in v1.4,
+  so the pilot shows **no measured advantage** for the multi-agent architecture.
+- Deterministic tools (`svc_match_selector`, `net_assess_dns`, `net_evaluate_policy`)
+  do part of the reasoning; the model still chooses tools, reads evidence, and
+  writes the report, but the cases exercise a supported subset.
+- The failure history (`v1.0`–`v1.3`) is kept to show what the runtime had to fix:
+  conflict semantics, JSON repair, tool_call completeness, target port handoff,
+  token-budget semantics, FQDN normalization.
+
 ## Dataset state
 
 - Local-only directory: `/home/haoliang26/projects/refs/Cloud-OpsBench-pilot`
@@ -124,26 +176,32 @@ v1.2 is kept as a failure record; it is not the final result.
 
 ## What is not done
 
-1. **24 real model runs.** No model endpoint/key is available in this
-   environment. The runner refuses to start without `SVCPATH_API_KEY` /
-   `SVCPATH_MODEL_ID`. This is the only current blocker.
-2. **ReflectRAG** (Phase 5) and **Kind** (Phase 6) are optional and not started.
-3. **Compaction retention metric** is implemented in the context layer and unit
-   tested, but not yet emitted into per-run grade JSON (needs a context snapshot
-   trace event per agent).
-4. **Single-agent baseline** is implemented (`specialists/single_agent.py`) but
-   has only unit coverage through the runner code path; it needs the real 24-run
-   execution.
-5. **Delivery report** (one full trace, architecture diagram, evaluation
-   summary) will be produced after the 24 runs.
+1. **P1 runtime closeout** (not required for the pilot, but required for a
+   complete runtime):
+   - large tool outputs are truncated, not spilled to `artifacts/` (`artifact_ref`
+     is never populated);
+   - only `target_port` is propagated to specialists; the full `HandoffPacket`
+     is not passed from one specialist to the next;
+   - `WorkingMemory.digest()` is not fed back into `ContextAssembler`;
+   - compaction has no LLM summarization fallback.
+2. **P2 runtime**: explicit tool_call/decision/compaction trace events,
+   Compaction Retention metric in `grade.json`, LLM triage/plan, parallel
+   specialist fan-out.
+3. **ReflectRAG** (Phase 5) and **Kind / real Kubernetes adapter** (Phase 6) are
+   optional and not started.
+4. **Langfuse** tracing is not integrated; local JSON/JSONL is the evidence trail.
+5. **DeepEval** Plan Adherence / Step Efficiency are not integrated; the custom
+   grader covers the required metrics.
+
+These are listed in `ROADMAP.md` as P1/P2; none are hidden or claimed as done.
 
 ## Definition of done for Phase 4
 
-- 18 multi runs + 6 single runs complete (24 total);
-- each run has `report.json`, `trace.jsonl`, `grade.json`;
-- `manifest.json` has commit, model ID, prompt hashes, dataset hashes, runtime config;
-- `summary.json` reports per-case Pass@3 / Pass^3 (no single aggregate headline);
-- failure cases are listed with `failure_class`.
+- 18 multi runs + 6 single runs complete (24 total); ✅ `pilot-v1.4`
+- each run has `report.json`, `trace.jsonl`, `grade.json`; ✅
+- `manifest.json` has commit, model ID, prompt hashes, dataset hashes, runtime config; ✅
+- `summary.json` reports per-case Pass@3 / Pass^3 (no single aggregate headline); ✅
+- failure cases are listed with `failure_class`; ✅ (none in v1.4; v1.0–v1.3 keep the failure history)
 
 ## Commands
 

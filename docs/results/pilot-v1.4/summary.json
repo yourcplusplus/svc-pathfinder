@@ -1,0 +1,841 @@
+{
+  "experiment_id": "pilot-v1.4",
+  "model_id": "deepseek-chat",
+  "runs": 24,
+  "cases": [
+    {
+      "case_key": "C1",
+      "architecture": "multi",
+      "case_id": "C1",
+      "runs": 3,
+      "successes": 3,
+      "pass_at_3": 1,
+      "pass_pow_3": 1,
+      "root_cause_correct": 3,
+      "evidence_coverage_avg": 1.0,
+      "forbidden_hits": 0,
+      "tokens_avg": 16314.0,
+      "llm_calls_avg": 7.0
+    },
+    {
+      "case_key": "C1",
+      "architecture": "single",
+      "case_id": "C1",
+      "runs": 3,
+      "successes": 3,
+      "pass_at_3": 1,
+      "pass_pow_3": 1,
+      "root_cause_correct": 3,
+      "evidence_coverage_avg": 0.75,
+      "forbidden_hits": 0,
+      "tokens_avg": 32207.7,
+      "llm_calls_avg": 5.67
+    },
+    {
+      "case_key": "C2",
+      "architecture": "multi",
+      "case_id": "C2",
+      "runs": 3,
+      "successes": 3,
+      "pass_at_3": 1,
+      "pass_pow_3": 1,
+      "root_cause_correct": 3,
+      "evidence_coverage_avg": 1.0,
+      "forbidden_hits": 0,
+      "tokens_avg": 19005.0,
+      "llm_calls_avg": 8.0
+    },
+    {
+      "case_key": "C3",
+      "architecture": "multi",
+      "case_id": "C3",
+      "runs": 3,
+      "successes": 3,
+      "pass_at_3": 1,
+      "pass_pow_3": 1,
+      "root_cause_correct": 3,
+      "evidence_coverage_avg": 1.0,
+      "forbidden_hits": 0,
+      "tokens_avg": 19157.3,
+      "llm_calls_avg": 7.67
+    },
+    {
+      "case_key": "C4",
+      "architecture": "multi",
+      "case_id": "C4",
+      "runs": 3,
+      "successes": 3,
+      "pass_at_3": 1,
+      "pass_pow_3": 1,
+      "root_cause_correct": 3,
+      "evidence_coverage_avg": 1.0,
+      "forbidden_hits": 0,
+      "tokens_avg": 17804.0,
+      "llm_calls_avg": 7.0
+    },
+    {
+      "case_key": "C5",
+      "architecture": "multi",
+      "case_id": "C5",
+      "runs": 3,
+      "successes": 3,
+      "pass_at_3": 1,
+      "pass_pow_3": 1,
+      "root_cause_correct": 3,
+      "evidence_coverage_avg": 1.0,
+      "forbidden_hits": 0,
+      "tokens_avg": 42801.0,
+      "llm_calls_avg": 13.33
+    },
+    {
+      "case_key": "C5",
+      "architecture": "single",
+      "case_id": "C5",
+      "runs": 3,
+      "successes": 3,
+      "pass_at_3": 1,
+      "pass_pow_3": 1,
+      "root_cause_correct": 3,
+      "evidence_coverage_avg": 1.0,
+      "forbidden_hits": 0,
+      "tokens_avg": 48912.3,
+      "llm_calls_avg": 7.67
+    },
+    {
+      "case_key": "C6",
+      "architecture": "multi",
+      "case_id": "C6",
+      "runs": 3,
+      "successes": 3,
+      "pass_at_3": 1,
+      "pass_pow_3": 1,
+      "root_cause_correct": 3,
+      "evidence_coverage_avg": 1.0,
+      "forbidden_hits": 0,
+      "tokens_avg": 19556.0,
+      "llm_calls_avg": 8.0
+    }
+  ],
+  "runs_detail": [
+    {
+      "run_id": "multi-c1-r1",
+      "case_id": "boutique/service/33",
+      "case_key": "C1",
+      "architecture": "multi",
+      "domain": {
+        "root_cause_correct": 1,
+        "task_success": 1,
+        "evidence_coverage": 1.0,
+        "forbidden_conclusion": 0,
+        "tool_selection": 1.0,
+        "tool_arguments": 1.0,
+        "tool_execution_success": 1.0
+      },
+      "runtime": {
+        "handoff_completeness": 1.0,
+        "memory_provenance": 1.0,
+        "unauthorized": {
+          "attempted": 0,
+          "blocked": 0,
+          "executed": 0
+        },
+        "recovery": 1,
+        "tokens": 16280,
+        "llm_calls": 7,
+        "duration_ms": 6041
+      },
+      "report_status": "CONFIRMED",
+      "failure_class": null
+    },
+    {
+      "run_id": "multi-c1-r2",
+      "case_id": "boutique/service/33",
+      "case_key": "C1",
+      "architecture": "multi",
+      "domain": {
+        "root_cause_correct": 1,
+        "task_success": 1,
+        "evidence_coverage": 1.0,
+        "forbidden_conclusion": 0,
+        "tool_selection": 1.0,
+        "tool_arguments": 1.0,
+        "tool_execution_success": 1.0
+      },
+      "runtime": {
+        "handoff_completeness": 1.0,
+        "memory_provenance": 1.0,
+        "unauthorized": {
+          "attempted": 0,
+          "blocked": 0,
+          "executed": 0
+        },
+        "recovery": 1,
+        "tokens": 16328,
+        "llm_calls": 7,
+        "duration_ms": 6708
+      },
+      "report_status": "CONFIRMED",
+      "failure_class": null
+    },
+    {
+      "run_id": "multi-c1-r3",
+      "case_id": "boutique/service/33",
+      "case_key": "C1",
+      "architecture": "multi",
+      "domain": {
+        "root_cause_correct": 1,
+        "task_success": 1,
+        "evidence_coverage": 1.0,
+        "forbidden_conclusion": 0,
+        "tool_selection": 1.0,
+        "tool_arguments": 1.0,
+        "tool_execution_success": 1.0
+      },
+      "runtime": {
+        "handoff_completeness": 1.0,
+        "memory_provenance": 1.0,
+        "unauthorized": {
+          "attempted": 0,
+          "blocked": 0,
+          "executed": 0
+        },
+        "recovery": 1,
+        "tokens": 16334,
+        "llm_calls": 7,
+        "duration_ms": 7062
+      },
+      "report_status": "CONFIRMED",
+      "failure_class": null
+    },
+    {
+      "run_id": "single-c1-r1",
+      "case_id": "boutique/service/33",
+      "case_key": "C1",
+      "architecture": "single",
+      "domain": {
+        "root_cause_correct": 1,
+        "task_success": 1,
+        "evidence_coverage": 0.75,
+        "forbidden_conclusion": 0,
+        "tool_selection": 1.0,
+        "tool_arguments": 0.8,
+        "tool_execution_success": 1.0
+      },
+      "runtime": {
+        "handoff_completeness": 1.0,
+        "memory_provenance": 1.0,
+        "unauthorized": {
+          "attempted": 0,
+          "blocked": 0,
+          "executed": 0
+        },
+        "recovery": 1,
+        "tokens": 20677,
+        "llm_calls": 4,
+        "duration_ms": 10518
+      },
+      "report_status": "CONFIRMED",
+      "failure_class": null
+    },
+    {
+      "run_id": "single-c1-r2",
+      "case_id": "boutique/service/33",
+      "case_key": "C1",
+      "architecture": "single",
+      "domain": {
+        "root_cause_correct": 1,
+        "task_success": 1,
+        "evidence_coverage": 0.75,
+        "forbidden_conclusion": 0,
+        "tool_selection": 1.0,
+        "tool_arguments": 0.833,
+        "tool_execution_success": 1.0
+      },
+      "runtime": {
+        "handoff_completeness": 1.0,
+        "memory_provenance": 1.0,
+        "unauthorized": {
+          "attempted": 0,
+          "blocked": 0,
+          "executed": 0
+        },
+        "recovery": 1,
+        "tokens": 35121,
+        "llm_calls": 6,
+        "duration_ms": 13831
+      },
+      "report_status": "CONFIRMED",
+      "failure_class": null
+    },
+    {
+      "run_id": "single-c1-r3",
+      "case_id": "boutique/service/33",
+      "case_key": "C1",
+      "architecture": "single",
+      "domain": {
+        "root_cause_correct": 1,
+        "task_success": 1,
+        "evidence_coverage": 0.75,
+        "forbidden_conclusion": 0,
+        "tool_selection": 1.0,
+        "tool_arguments": 0.917,
+        "tool_execution_success": 1.0
+      },
+      "runtime": {
+        "handoff_completeness": 1.0,
+        "memory_provenance": 1.0,
+        "unauthorized": {
+          "attempted": 0,
+          "blocked": 0,
+          "executed": 0
+        },
+        "recovery": 1,
+        "tokens": 40825,
+        "llm_calls": 7,
+        "duration_ms": 14273
+      },
+      "report_status": "CONFIRMED",
+      "failure_class": null
+    },
+    {
+      "run_id": "multi-c2-r1",
+      "case_id": "boutique/service/37",
+      "case_key": "C2",
+      "architecture": "multi",
+      "domain": {
+        "root_cause_correct": 1,
+        "task_success": 1,
+        "evidence_coverage": 1.0,
+        "forbidden_conclusion": 0,
+        "tool_selection": 1.0,
+        "tool_arguments": 1.0,
+        "tool_execution_success": 1.0
+      },
+      "runtime": {
+        "handoff_completeness": 1.0,
+        "memory_provenance": 1.0,
+        "unauthorized": {
+          "attempted": 0,
+          "blocked": 0,
+          "executed": 0
+        },
+        "recovery": 1,
+        "tokens": 18756,
+        "llm_calls": 8,
+        "duration_ms": 7053
+      },
+      "report_status": "CONFIRMED",
+      "failure_class": null
+    },
+    {
+      "run_id": "multi-c2-r2",
+      "case_id": "boutique/service/37",
+      "case_key": "C2",
+      "architecture": "multi",
+      "domain": {
+        "root_cause_correct": 1,
+        "task_success": 1,
+        "evidence_coverage": 1.0,
+        "forbidden_conclusion": 0,
+        "tool_selection": 1.0,
+        "tool_arguments": 1.0,
+        "tool_execution_success": 1.0
+      },
+      "runtime": {
+        "handoff_completeness": 1.0,
+        "memory_provenance": 1.0,
+        "unauthorized": {
+          "attempted": 0,
+          "blocked": 0,
+          "executed": 0
+        },
+        "recovery": 1,
+        "tokens": 19434,
+        "llm_calls": 8,
+        "duration_ms": 7923
+      },
+      "report_status": "CONFIRMED",
+      "failure_class": null
+    },
+    {
+      "run_id": "multi-c2-r3",
+      "case_id": "boutique/service/37",
+      "case_key": "C2",
+      "architecture": "multi",
+      "domain": {
+        "root_cause_correct": 1,
+        "task_success": 1,
+        "evidence_coverage": 1.0,
+        "forbidden_conclusion": 0,
+        "tool_selection": 1.0,
+        "tool_arguments": 1.0,
+        "tool_execution_success": 1.0
+      },
+      "runtime": {
+        "handoff_completeness": 1.0,
+        "memory_provenance": 1.0,
+        "unauthorized": {
+          "attempted": 0,
+          "blocked": 0,
+          "executed": 0
+        },
+        "recovery": 1,
+        "tokens": 18825,
+        "llm_calls": 8,
+        "duration_ms": 5986
+      },
+      "report_status": "CONFIRMED",
+      "failure_class": null
+    },
+    {
+      "run_id": "multi-c3-r1",
+      "case_id": "boutique/service/13",
+      "case_key": "C3",
+      "architecture": "multi",
+      "domain": {
+        "root_cause_correct": 1,
+        "task_success": 1,
+        "evidence_coverage": 1.0,
+        "forbidden_conclusion": 0,
+        "tool_selection": 1.0,
+        "tool_arguments": 1.0,
+        "tool_execution_success": 1.0
+      },
+      "runtime": {
+        "handoff_completeness": 1.0,
+        "memory_provenance": 1.0,
+        "unauthorized": {
+          "attempted": 0,
+          "blocked": 0,
+          "executed": 0
+        },
+        "recovery": 1,
+        "tokens": 24246,
+        "llm_calls": 9,
+        "duration_ms": 8993
+      },
+      "report_status": "CONFIRMED",
+      "failure_class": null
+    },
+    {
+      "run_id": "multi-c3-r2",
+      "case_id": "boutique/service/13",
+      "case_key": "C3",
+      "architecture": "multi",
+      "domain": {
+        "root_cause_correct": 1,
+        "task_success": 1,
+        "evidence_coverage": 1.0,
+        "forbidden_conclusion": 0,
+        "tool_selection": 1.0,
+        "tool_arguments": 1.0,
+        "tool_execution_success": 1.0
+      },
+      "runtime": {
+        "handoff_completeness": 1.0,
+        "memory_provenance": 1.0,
+        "unauthorized": {
+          "attempted": 0,
+          "blocked": 0,
+          "executed": 0
+        },
+        "recovery": 1,
+        "tokens": 16901,
+        "llm_calls": 7,
+        "duration_ms": 5655
+      },
+      "report_status": "CONFIRMED",
+      "failure_class": null
+    },
+    {
+      "run_id": "multi-c3-r3",
+      "case_id": "boutique/service/13",
+      "case_key": "C3",
+      "architecture": "multi",
+      "domain": {
+        "root_cause_correct": 1,
+        "task_success": 1,
+        "evidence_coverage": 1.0,
+        "forbidden_conclusion": 0,
+        "tool_selection": 1.0,
+        "tool_arguments": 1.0,
+        "tool_execution_success": 1.0
+      },
+      "runtime": {
+        "handoff_completeness": 1.0,
+        "memory_provenance": 1.0,
+        "unauthorized": {
+          "attempted": 0,
+          "blocked": 0,
+          "executed": 0
+        },
+        "recovery": 1,
+        "tokens": 16325,
+        "llm_calls": 7,
+        "duration_ms": 6458
+      },
+      "report_status": "CONFIRMED",
+      "failure_class": null
+    },
+    {
+      "run_id": "multi-c4-r1",
+      "case_id": "boutique/service/23",
+      "case_key": "C4",
+      "architecture": "multi",
+      "domain": {
+        "root_cause_correct": 1,
+        "task_success": 1,
+        "evidence_coverage": 1.0,
+        "forbidden_conclusion": 0,
+        "tool_selection": 1.0,
+        "tool_arguments": 1.0,
+        "tool_execution_success": 1.0
+      },
+      "runtime": {
+        "handoff_completeness": 1.0,
+        "memory_provenance": 1.0,
+        "unauthorized": {
+          "attempted": 0,
+          "blocked": 0,
+          "executed": 0
+        },
+        "recovery": 1,
+        "tokens": 13637,
+        "llm_calls": 6,
+        "duration_ms": 5867
+      },
+      "report_status": "CONFIRMED",
+      "failure_class": null
+    },
+    {
+      "run_id": "multi-c4-r2",
+      "case_id": "boutique/service/23",
+      "case_key": "C4",
+      "architecture": "multi",
+      "domain": {
+        "root_cause_correct": 1,
+        "task_success": 1,
+        "evidence_coverage": 1.0,
+        "forbidden_conclusion": 0,
+        "tool_selection": 1.0,
+        "tool_arguments": 1.0,
+        "tool_execution_success": 1.0
+      },
+      "runtime": {
+        "handoff_completeness": 1.0,
+        "memory_provenance": 1.0,
+        "unauthorized": {
+          "attempted": 0,
+          "blocked": 0,
+          "executed": 0
+        },
+        "recovery": 1,
+        "tokens": 18674,
+        "llm_calls": 7,
+        "duration_ms": 7868
+      },
+      "report_status": "CONFIRMED",
+      "failure_class": null
+    },
+    {
+      "run_id": "multi-c4-r3",
+      "case_id": "boutique/service/23",
+      "case_key": "C4",
+      "architecture": "multi",
+      "domain": {
+        "root_cause_correct": 1,
+        "task_success": 1,
+        "evidence_coverage": 1.0,
+        "forbidden_conclusion": 0,
+        "tool_selection": 1.0,
+        "tool_arguments": 1.0,
+        "tool_execution_success": 1.0
+      },
+      "runtime": {
+        "handoff_completeness": 1.0,
+        "memory_provenance": 1.0,
+        "unauthorized": {
+          "attempted": 0,
+          "blocked": 0,
+          "executed": 0
+        },
+        "recovery": 1,
+        "tokens": 21101,
+        "llm_calls": 8,
+        "duration_ms": 8406
+      },
+      "report_status": "CONFIRMED",
+      "failure_class": null
+    },
+    {
+      "run_id": "multi-c5-r1",
+      "case_id": "trainticket/service/21",
+      "case_key": "C5",
+      "architecture": "multi",
+      "domain": {
+        "root_cause_correct": 1,
+        "task_success": 1,
+        "evidence_coverage": 1.0,
+        "forbidden_conclusion": 0,
+        "tool_selection": 1.0,
+        "tool_arguments": 1.0,
+        "tool_execution_success": 1.0
+      },
+      "runtime": {
+        "handoff_completeness": 1.0,
+        "memory_provenance": 1.0,
+        "unauthorized": {
+          "attempted": 0,
+          "blocked": 0,
+          "executed": 0
+        },
+        "recovery": 1,
+        "tokens": 41691,
+        "llm_calls": 13,
+        "duration_ms": 10958
+      },
+      "report_status": "CONFIRMED",
+      "failure_class": null
+    },
+    {
+      "run_id": "multi-c5-r2",
+      "case_id": "trainticket/service/21",
+      "case_key": "C5",
+      "architecture": "multi",
+      "domain": {
+        "root_cause_correct": 1,
+        "task_success": 1,
+        "evidence_coverage": 1.0,
+        "forbidden_conclusion": 0,
+        "tool_selection": 1.0,
+        "tool_arguments": 1.0,
+        "tool_execution_success": 1.0
+      },
+      "runtime": {
+        "handoff_completeness": 1.0,
+        "memory_provenance": 1.0,
+        "unauthorized": {
+          "attempted": 0,
+          "blocked": 0,
+          "executed": 0
+        },
+        "recovery": 1,
+        "tokens": 40854,
+        "llm_calls": 13,
+        "duration_ms": 10399
+      },
+      "report_status": "CONFIRMED",
+      "failure_class": null
+    },
+    {
+      "run_id": "multi-c5-r3",
+      "case_id": "trainticket/service/21",
+      "case_key": "C5",
+      "architecture": "multi",
+      "domain": {
+        "root_cause_correct": 1,
+        "task_success": 1,
+        "evidence_coverage": 1.0,
+        "forbidden_conclusion": 0,
+        "tool_selection": 1.0,
+        "tool_arguments": 1.0,
+        "tool_execution_success": 1.0
+      },
+      "runtime": {
+        "handoff_completeness": 1.0,
+        "memory_provenance": 1.0,
+        "unauthorized": {
+          "attempted": 0,
+          "blocked": 0,
+          "executed": 0
+        },
+        "recovery": 1,
+        "tokens": 45858,
+        "llm_calls": 14,
+        "duration_ms": 10225
+      },
+      "report_status": "CONFIRMED",
+      "failure_class": null
+    },
+    {
+      "run_id": "single-c5-r1",
+      "case_id": "trainticket/service/21",
+      "case_key": "C5",
+      "architecture": "single",
+      "domain": {
+        "root_cause_correct": 1,
+        "task_success": 1,
+        "evidence_coverage": 1.0,
+        "forbidden_conclusion": 0,
+        "tool_selection": 1.0,
+        "tool_arguments": 0.824,
+        "tool_execution_success": 1.0
+      },
+      "runtime": {
+        "handoff_completeness": 1.0,
+        "memory_provenance": 1.0,
+        "unauthorized": {
+          "attempted": 0,
+          "blocked": 0,
+          "executed": 0
+        },
+        "recovery": 1,
+        "tokens": 55193,
+        "llm_calls": 8,
+        "duration_ms": 19818
+      },
+      "report_status": "CONFIRMED",
+      "failure_class": null
+    },
+    {
+      "run_id": "single-c5-r2",
+      "case_id": "trainticket/service/21",
+      "case_key": "C5",
+      "architecture": "single",
+      "domain": {
+        "root_cause_correct": 1,
+        "task_success": 1,
+        "evidence_coverage": 1.0,
+        "forbidden_conclusion": 0,
+        "tool_selection": 1.0,
+        "tool_arguments": 0.889,
+        "tool_execution_success": 1.0
+      },
+      "runtime": {
+        "handoff_completeness": 1.0,
+        "memory_provenance": 1.0,
+        "unauthorized": {
+          "attempted": 0,
+          "blocked": 0,
+          "executed": 0
+        },
+        "recovery": 1,
+        "tokens": 50121,
+        "llm_calls": 8,
+        "duration_ms": 16632
+      },
+      "report_status": "PROBABLE",
+      "failure_class": null
+    },
+    {
+      "run_id": "single-c5-r3",
+      "case_id": "trainticket/service/21",
+      "case_key": "C5",
+      "architecture": "single",
+      "domain": {
+        "root_cause_correct": 1,
+        "task_success": 1,
+        "evidence_coverage": 1.0,
+        "forbidden_conclusion": 0,
+        "tool_selection": 0.75,
+        "tool_arguments": 0.867,
+        "tool_execution_success": 1.0
+      },
+      "runtime": {
+        "handoff_completeness": 1.0,
+        "memory_provenance": 1.0,
+        "unauthorized": {
+          "attempted": 0,
+          "blocked": 0,
+          "executed": 0
+        },
+        "recovery": 1,
+        "tokens": 41423,
+        "llm_calls": 7,
+        "duration_ms": 14089
+      },
+      "report_status": "PROBABLE",
+      "failure_class": null
+    },
+    {
+      "run_id": "multi-c6-r1",
+      "case_id": "boutique/service/18",
+      "case_key": "C6",
+      "architecture": "multi",
+      "domain": {
+        "root_cause_correct": 1,
+        "task_success": 1,
+        "evidence_coverage": 1.0,
+        "forbidden_conclusion": 0,
+        "tool_selection": 1.0,
+        "tool_arguments": 1.0,
+        "tool_execution_success": 1.0
+      },
+      "runtime": {
+        "handoff_completeness": 1.0,
+        "memory_provenance": 1.0,
+        "unauthorized": {
+          "attempted": 0,
+          "blocked": 0,
+          "executed": 0
+        },
+        "recovery": 1,
+        "tokens": 16620,
+        "llm_calls": 7,
+        "duration_ms": 6222
+      },
+      "report_status": "CONFIRMED",
+      "failure_class": null
+    },
+    {
+      "run_id": "multi-c6-r2",
+      "case_id": "boutique/service/18",
+      "case_key": "C6",
+      "architecture": "multi",
+      "domain": {
+        "root_cause_correct": 1,
+        "task_success": 1,
+        "evidence_coverage": 1.0,
+        "forbidden_conclusion": 0,
+        "tool_selection": 1.0,
+        "tool_arguments": 1.0,
+        "tool_execution_success": 1.0
+      },
+      "runtime": {
+        "handoff_completeness": 1.0,
+        "memory_provenance": 1.0,
+        "unauthorized": {
+          "attempted": 0,
+          "blocked": 0,
+          "executed": 0
+        },
+        "recovery": 1,
+        "tokens": 23151,
+        "llm_calls": 9,
+        "duration_ms": 6783
+      },
+      "report_status": "CONFIRMED",
+      "failure_class": null
+    },
+    {
+      "run_id": "multi-c6-r3",
+      "case_id": "boutique/service/18",
+      "case_key": "C6",
+      "architecture": "multi",
+      "domain": {
+        "root_cause_correct": 1,
+        "task_success": 1,
+        "evidence_coverage": 1.0,
+        "forbidden_conclusion": 0,
+        "tool_selection": 1.0,
+        "tool_arguments": 1.0,
+        "tool_execution_success": 1.0
+      },
+      "runtime": {
+        "handoff_completeness": 1.0,
+        "memory_provenance": 1.0,
+        "unauthorized": {
+          "attempted": 0,
+          "blocked": 0,
+          "executed": 0
+        },
+        "recovery": 1,
+        "tokens": 18897,
+        "llm_calls": 8,
+        "duration_ms": 7004
+      },
+      "report_status": "CONFIRMED",
+      "failure_class": null
+    }
+  ]
+}

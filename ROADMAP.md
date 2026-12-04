@@ -19,36 +19,39 @@ Not an AIOps platform, not full K8s diagnosis, no writes, no real production clu
 | 0 | Source/license audit, reuse matrix, specialist plan, pilot mapping, runtime slices, 24-run design | **100%** | `docs/SOURCE_AUDIT.md`, `REUSE_MATRIX.md`, `SPECIALIST_PLAN.md`, `PILOT_CASES.md`, `RUNTIME_SLICES.md`, `EVALUATION_PLAN.md` |
 | 1 | Fork KubeIntellect v2 @ `ca26ab7`, keep LICENSE/NOTICE, prune platform layer, run baseline tests | **100%** | baseline `259 passed, 5 skipped`; pruned tree; new package `10 passed` |
 | 2 | Shared AgentLoop, Context, Memory, Guardrails, Service Configuration Agent | **100%** | `runtime/*`, `specialists/service_config.py`; tests for loop/context/memory/guardrails |
-| 3 | Backend Workload Agent, DNS & Network Agent, Coordinator, Verifier, Report, Cloud-OpsBench adapter | **95%** | `specialists/*`, `orchestrator/*`, `tools/backends/cloudopsbench.py`; 6-case oracle pipeline passes |
-| 4 | 24 runs: 6 cases × 3 multi + 2 cases × 3 single; grader + manifest + report | **running** | `eval/results/pilot-v1.0/`; per-run `report.json` / `grade.json` / `trace.jsonl` |
+| 3 | Backend Workload Agent, DNS & Network Agent, Coordinator, Verifier, Report, Cloud-OpsBench adapter | **100%** | `specialists/*`, `orchestrator/*`, `tools/backends/cloudopsbench.py`; 6-case oracle pipeline passes |
+| 4 | 24 runs: 6 cases × 3 multi + 2 cases × 3 single; grader + manifest + report | **100%** | `pilot-v1.4`: 24/24 Task Success; `eval/results/pilot-v1.4/summary.md` |
 | 5 | Optional ReflectRAG read-only knowledge | 0% | not started |
-| 6 | Single vs Multi A/B summary; optional Kind validation | 0% | depends on Phase 4 |
+| 6 | Single vs Multi A/B summary; optional Kind validation | A/B done, Kind 0% | C1 + C5 paired single/multi in `pilot-v1.4` |
 
-Overall required MVP (Phases 0–4): **~65%**. Optional Phases 5–6 are not counted.
+Required MVP (Phases 0–4): **100% of the handoff deliverables**. Full runtime
+polish (P1/P2 below) is **not** complete; optional Phases 5–6 are not counted.
 
 ## What is validated
 
-- **53 deterministic tests** pass (`pytest -q`), including 6 real Cloud-OpsBench
+- **65 deterministic tests** pass (`pytest -q`), including 6 real Cloud-OpsBench
   snapshots driven by a deterministic oracle through the whole pipeline.
-- **1 real model run** (DeepSeek `deepseek-chat`, C3 port mapping):
-  - `task_success=1`, `root_cause_correct=1`, `evidence_coverage=1.0`
-  - `forbidden=0`, `unauthorized executed=0`
-  - 16,364 tokens, 7 LLM calls, 6.1 s
-  - report status `PROBABLE` because the model declared a conflict (see next fix)
+- **24/24 real model runs** (`pilot-v1.4`, DeepSeek `deepseek-chat`):
+  - every case Multi and Single: 3/3 Task Success (C1, C5 paired; C2–C4, C6 Multi)
+  - `root_cause_correct=1`, `forbidden=0`, `executed_unauthorized=0` in all runs
+  - evidence coverage: 1.00 for all Multi; 0.75 for C1 Single; 1.00 for C5 Single
+  - **caveat**: 6 selected cases, not a statistical benchmark; the A/B on C1/C5
+    shows no measured multi-agent advantage in this pilot.
+- Failure history (`v1.0`–`v1.3`) is kept; each iteration fixed a real runtime
+  bug (conflict semantics, JSON repair, tool_call completeness, target-port
+  handoff, token-budget semantics, FQDN normalization).
 
 ## Immediate next steps
 
-1. Finish `pilot-v1.3` (final, code-consistent 24 runs) and write
-   `summary.json` / `summary.md` / one complete example trace.
-2. P1 runtime closeout:
+1. P1 runtime closeout:
    - large tool output → artifact file + `artifact_ref`;
    - full cross-specialist handoff (target_port is already propagated; the rest of
      the `HandoffPacket` is not yet passed from one specialist to the next);
    - WorkingMemory digest into ContextAssembler;
    - deterministic compaction → LLM summarization fallback.
-3. P2 runtime: explicit tool_call/decision/compaction trace events,
+2. P2 runtime: explicit tool_call/decision/compaction trace events,
    Compaction Retention metric, LLM triage/plan, parallel specialist fan-out.
-4. Delivery: README results section, final completed/not-completed list.
+3. Optional Phase 5 ReflectRAG, Phase 6 Kind.
 
 ## Fixed decisions
 

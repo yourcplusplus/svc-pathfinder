@@ -51,13 +51,35 @@ not requested in a prompt.
 |---|---|---|
 | Phase 0 — read-only audit | done | `docs/SOURCE_AUDIT.md` and companion docs |
 | Phase 1 — fork / prune / baseline tests | done | baseline `259 passed, 5 skipped`; see `baseline/PROVENANCE.md` |
-| Phase 2 — runtime vertical slice | done | shared loop / context / memory / guardrails; `61 passed` |
+| Phase 2 — runtime vertical slice | done | shared loop / context / memory / guardrails; `65 passed` |
 | Phase 3 — domain workflow | done (deterministic tests) | 3 specialists + coordinator + verifier + report + snapshot adapter |
-| Phase 4 — 24 model runs | running | `deepseek-chat`; results under `eval/results/pilot-v1.0/`; see `docs/PROGRESS.md` |
+| Phase 4 — 24 model runs | done | `pilot-v1.4`: 24/24 Task Success; `eval/results/pilot-v1.4/summary.md` |
 
 Nothing in this repository claims a diagnostic result that has not been run.
-The current test suite runs on real Cloud-OpsBench snapshots with a deterministic
-oracle; it validates the runtime and adapter, not model reasoning.
+The test suite runs on real Cloud-OpsBench snapshots with a deterministic oracle;
+it validates the runtime and adapter. The model results below are real runs.
+
+## Measured results (pilot-v1.4)
+
+`deepseek-chat`, 6 Cloud-OpsBench Service Routing cases, 24 runs
+(18 multi + 6 single on C1/C5). All 24 runs passed Task Success.
+
+| Case | Root cause | Multi | Single |
+|---|---|---|---|
+| C1 `boutique/33` | selector mismatch | 3/3 | 3/3 |
+| C2 `boutique/37` | selector mismatch | 3/3 | — |
+| C3 `boutique/13` | port mapping | 3/3 | — |
+| C4 `boutique/23` | protocol mismatch | 3/3 | — |
+| C5 `trainticket/21` | DNS failure | 3/3 | 3/3 |
+| C6 `boutique/18` | named targetPort | 3/3 | — |
+
+`forbidden=0` and `executed_unauthorized=0` in every run. Evidence coverage:
+1.00 for all multi runs, 0.75 for C1 single, 1.00 for C5 single.
+
+**Caveat:** this is a 6-case pilot, not a statistical benchmark. The paired A/B
+(C1, C5) shows no measured multi-agent advantage; both architectures passed 3/3.
+The failure history (`v1.0`–`v1.3`) and the runtime fixes it triggered are in
+`docs/PROGRESS.md`. One complete trace: `docs/EXAMPLE_RUN.md`.
 
 ## Documentation
 

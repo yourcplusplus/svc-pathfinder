@@ -1,0 +1,73 @@
+{
+  "experiment_id": "pilot-v1.4",
+  "git_commit": "8c6d4f1b3aa615be63c52a10e79b84b3f1dece97",
+  "model": {
+    "provider": "openai-compatible",
+    "model_id": "deepseek-chat",
+    "temperature": 0.2,
+    "max_tokens": 2000
+  },
+  "prompts": {
+    "service_config": "0f4dd4ebfc106bd5888fd5920a4fc57c3cd0bd1c9b3f8164430f7e945aa9c1f4",
+    "backend_workload": "59912d2b408fc13cf252d19c6b026ac4fdd4eb75011158b969089d1b06c6024b",
+    "dns_network": "d0a4223dadc04c89d45af2b8801a947202148d33c32f1ef099f4ac3820f6ea4a"
+  },
+  "dataset": {
+    "repo": "LLM4Ops/Cloud-OpsBench",
+    "commit": "a38ef39616e1d1dfaa497948eb140ce5d58223cc",
+    "case_manifest_sha256": "a19e47c30f140de99dbeeedb7961191c1f11d13d0282f64feb64c82e0ec83da8",
+    "case_files": {
+      "boutique/service/33": {
+        "metadata": "083f9c1604b033e72d315ad081910fdd51653bea0fb6495af133a7cf8fdb2713",
+        "tool_cache": "ffe4f84bfc542813b02fe142061006699d68f5e75e7b19692229a8a067687e0e",
+        "k8s_states": "a0dce568f44c48fad44ac963556e8adaf4e208aa6ad25e1b177e52bea3f50077",
+        "process_label": "d9eb1b06315656f31598dde1bb7c5702aac569c12c77cdc1149cfe1a6b9e65fb"
+      },
+      "boutique/service/37": {
+        "metadata": "74f5960fa90f565697b1ef60144148b3119019588098f1a9a3ac658e2cd18ac6",
+        "tool_cache": "729500916c5023a1da40f0fda30f2fb02efef7842c2bb77bd6458163acd3e5ff",
+        "k8s_states": "9657092e478e5d29d06d1b1f9d0cc4ff9b95a3c436c97d5bf19a04fbcdd1c8eb",
+        "process_label": "cde982e4ec77210b19429e77db91e929e3dbf58529fc7a155bba4c8bb2c7582e"
+      },
+      "boutique/service/13": {
+        "metadata": "310b17fe1c7bfc5ac0c020a6b5f4ab1ab09399b339678604be2e79b30633cfa5",
+        "tool_cache": "1abd84e4e6774e4518a1ec22eb355d8b4e190756963acc023848f4768864ae62",
+        "k8s_states": "57671983c577ac07498c30648c9b2e9c9603480eb61ea087e305c6cdc8a8347d",
+        "process_label": "93c8dd59f6254dd674befd401023e715ad1410873792e18a81e9ea551a2661a0"
+      },
+      "boutique/service/23": {
+        "metadata": "2bd91463e7e5203ae4c20f74927d637ef6086f86abbe5874c35b083ef4c30fb1",
+        "tool_cache": "ba81da57cf6e607cca96375b54554472751824677be9f08fe5d2f4a2db73751a",
+        "k8s_states": "6ab0277bbab8c5dffff920a1cd84173c8ad57d9e23aabf1fb10278b268939fed",
+        "process_label": "eebc9f57ac70b26afbb504758e8fe5e5da6587987a2ab1aaab617fb1d5666004"
+      },
+      "trainticket/service/21": {
+        "metadata": "8b7e7794c312d64cf5641c1c389c631f4e802fce69beb47a2a2d8fb36c716aef",
+        "tool_cache": "08cfa17cb5b2c6734d064a80ac8f36b07a984b975b784a753db0d50374816b1b",
+        "k8s_states": null,
+        "process_label": "aacb471504ba64eb66a2746137ec9a8f8b5cd9742e94f92aabbb05dd30da6f5d"
+      },
+      "boutique/service/18": {
+        "metadata": "2a8fbb32d717e8ce886b02441cfa0a77648eff0ba8afacec6d4a4194d723d023",
+        "tool_cache": "3e7a0aeebbcfa37295f247af74ce98358118e3a45e9ba43f8aafa181ef1babb1",
+        "k8s_states": "a4502643f3ba3c30167fde3cae4feb2697eba379630df3002bb71e785ac89a2a",
+        "process_label": "ca7b85a628819bddfe0421419e8d65109257dc5a99e4cbfb4d19dd332f6c8093"
+      }
+    }
+  },
+  "fixtures": {},
+  "runtime": {
+    "max_steps": 8,
+    "max_tool_calls": 6,
+    "max_input_tokens": 24000,
+    "max_total_input_tokens": 200000,
+    "max_output_tokens": 2000,
+    "max_total_output_tokens": 40000,
+    "wall_clock_seconds": 90,
+    "tool_timeout_seconds": 5,
+    "retry_transient": 1,
+    "context_window": 32000,
+    "compaction_threshold_pct": 0.75
+  },
+  "tool_backend": "cloudopsbench-snapshot"
+}

@@ -7,11 +7,11 @@
 | Item | Status | Path / evidence |
 |---|---|---|
 | Architecture diagram | ✅ | `docs/ARCHITECTURE.md` (Mermaid: system, loop, tools, context/memory, evidence/report) |
-| One complete diagnosis execution record | 🟡 pending 24-run finish | will be `eval/results/pilot-v1.0/runs/<successful>/trace.jsonl` + `report.json` |
+| One complete diagnosis execution record | ✅ | `docs/EXAMPLE_RUN.md` (from `eval/results/pilot-v1.4/runs/multi-c5-r1/`) |
 | Machine-readable JSON diagnosis report | ✅ per run | `eval/results/pilot-v1.0/runs/*/report.json` |
-| Evaluation summary with sample size and failures | 🟡 pending 24-run finish | `eval/results/pilot-v1.0/summary.json` + `summary.md` |
+| Evaluation summary with sample size and failures | ✅ | `eval/results/pilot-v1.4/summary.json` + `summary.md` |
 | Local start/run commands | ✅ | `README.md`, `ROADMAP.md`, `docs/PROGRESS.md` |
-| README: boundaries, references, reused code, license, measured results | 🟡 results section after runs | `README.md`, `THIRD_PARTY_NOTICES.md` |
+| README: boundaries, references, reused code, license, measured results | ✅ results section added | `README.md`, `THIRD_PARTY_NOTICES.md` |
 
 ## §9.5 A — Evaluation is first-class
 
@@ -25,7 +25,7 @@
 | Tool Selection / Argument / Execution | ✅ | `grader.grade_tool_*` |
 | Unauthorized Tool Execution counters | ✅ | `grader.unauthorized_counts` |
 | Timeout / Partial Recovery | ✅ | `grader.recovery` + specialist `PARTIAL` |
-| Token/Task, LLM Calls/Task, P50/P95 | 🟡 tokens/calls yes; P50/P95 can be computed from `grade.json` but not rendered yet |
+| Token/Task, LLM Calls/Task, P50/P95 | 🟡 tokens/calls yes; P50/P95 computable from `grade.json` but not rendered |
 
 ## §9.5 B — Ground truth
 
@@ -85,11 +85,11 @@
 | Item | Status |
 |---|---|
 | Architecture diagram | ✅ |
-| One complete execution record | 🟡 after 24 runs |
+| One complete execution record | ✅ `docs/EXAMPLE_RUN.md` |
 | JSON diagnosis report | ✅ per run |
-| Evaluation summary with n and failures | 🟡 after 24 runs |
+| Evaluation summary with n and failures | ✅ `pilot-v1.4` (24 runs, no failures) |
 | Run commands | ✅ |
-| README boundaries / references / license / results | 🟡 results after runs |
+| README boundaries / references / license / results | ✅ |
 | No Web Dashboard / SaaS | ✅ |
 
 ## §9.5 G — OCR-QE overlap boundary
@@ -111,8 +111,8 @@ Not duplicated from OCR-QE:
 
 | Requirement | Status |
 |---|---|
-| 18 multi (6 cases × 3) | 🟡 running |
-| 6 single (2 cases × 3) | 🟡 running |
+| 18 multi (6 cases × 3) | ✅ `pilot-v1.4`, 18/18 Task Success |
+| 6 single (2 cases × 3) | ✅ `pilot-v1.4`, 6/6 Task Success |
 | Single subset of multi cases (C1, C5) | ✅ `pilot.json::single_agent_subset` |
 | 2 special fixtures not counted in 24 | ✅ deterministic tests |
 | Per-case Pass@3/Pass^3, no aggregate headline | ✅ `summary.md` |
