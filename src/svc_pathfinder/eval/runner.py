@@ -154,7 +154,8 @@ async def run_single(
         config,
         max_steps=max(config.max_steps, 16),
         max_tool_calls=max(config.max_tool_calls, 18),
-        max_input_tokens=max(config.max_input_tokens, 48_000),
+        max_total_output_tokens=max(config.max_total_output_tokens, 60_000),
+        context_window=max(config.context_window, 48_000),
     )
     loop = AgentLoop(
         llm=client,

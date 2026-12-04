@@ -28,17 +28,18 @@ Method:
 2. Resolve the target Service name.
 3. Use the `target_port` given in the task for net_check_tcp / net_assess_dns.
    Never guess a port such as 8080; if target_port is absent, say so.
-4. If resolution failed, read DNS logs and conclude DNS_RESOLUTION_FAILURE.
-5. If resolution succeeded, test TCP connectivity.
-6. On refusal/timeout, evaluate NetworkPolicy deterministically:
-   - DENY -> NETWORK_POLICY_DENY with policy name and rule index;
-   - NO_POLICY -> report the connectivity fact, do not invent a policy cause.
-7. Call net_assess_dns once after you have dnsConfig + connectivity + logs.
+4. Read DNS logs for the target name.
+5. Test TCP connectivity on target_port.
+6. Call net_assess_dns once with dnsConfig + connectivity + logs.
    - DNS_MISCONFIGURED -> DNS_RESOLUTION_FAILURE (cite the assessment evidence).
    - DNS_SUSPECT -> DNS_RESOLUTION_FAILURE with lower confidence, list what is missing.
    - DNS_UNLIKELY / NO_DNS_FAULT -> do NOT claim DNS; say the fault is elsewhere.
    - IMPORTANT: in snapshot backends `net_dns_lookup` may return NO_TOOL. NO_TOOL is
      not a successful resolution; it means the snapshot has no DNS query tool.
+7. Only after net_assess_dns says DNS is unlikely/suspect, evaluate NetworkPolicy.
+   `net_evaluate_policy` needs a real backend Pod name; do not pass a Service name.
+   - DENY -> NETWORK_POLICY_DENY with policy name and rule index;
+   - NO_POLICY -> report the connectivity fact, do not invent a policy cause.
 8. If everything works, emit no finding and say so.
 
 Every finding MUST cite evidence ids returned by tools. Never invent an id.
@@ -76,7 +77,7 @@ SPEC = SpecialistSpec(
         }
     ),
     max_steps=8,
-    max_tool_calls=6,
+    max_tool_calls=7,
 )
 
 

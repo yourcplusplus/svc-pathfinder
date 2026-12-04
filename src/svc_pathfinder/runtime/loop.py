@@ -132,10 +132,10 @@ class AgentLoop:
 
     async def run(self, task: SpecialistTask, spec: AgentSpec) -> SpecialistResult:
         budget = RunBudget(
-            max_steps=min(spec.max_steps, self.config.max_steps),
-            max_tool_calls=min(spec.max_tool_calls, self.config.max_tool_calls),
-            max_input_tokens=self.config.max_input_tokens,
-            max_output_tokens=self.config.max_output_tokens,
+            max_steps=spec.max_steps,
+            max_tool_calls=spec.max_tool_calls,
+            max_input_tokens=self.config.max_total_input_tokens,
+            max_output_tokens=self.config.max_total_output_tokens,
             wall_clock_seconds=self.config.wall_clock_seconds,
         )
         counters = GuardCounters()

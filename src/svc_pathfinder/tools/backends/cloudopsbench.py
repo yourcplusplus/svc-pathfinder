@@ -41,6 +41,20 @@ def _pod_service_name(pod_name: str) -> str:
     return match.group("svc") if match else pod_name
 
 
+def _normalize_service_name(host: str, namespace: str) -> str:
+    """Strip Kubernetes DNS suffixes so CheckServiceConnectivity keys match."""
+    h = host.rstrip(".")
+    for suffix in (
+        f".{namespace}.svc.cluster.local",
+        f".{namespace}.svc",
+        ".svc.cluster.local",
+        ".svc",
+    ):
+        if h.endswith(suffix):
+            return h[: -len(suffix)]
+    return h
+
+
 class CloudOpsBenchBackend:
     """Read-only adapter over one case directory."""
 
@@ -328,7 +342,8 @@ class CloudOpsBenchBackend:
 
     def get_dns_logs(self, namespace: str, query_name: str, since_seconds: int = 900) -> str:
         # Reuse the service error logs; DNS cases surface resolution errors there.
-        raw = self._lookup("GetErrorLogs", {"namespace": namespace, "service_name": query_name})
+        service = _normalize_service_name(query_name, namespace)
+        raw = self._lookup("GetErrorLogs", {"namespace": namespace, "service_name": service})
         if isinstance(raw, dict):
             return "\n".join(str(v) for v in raw.values())
         return str(raw or "")
@@ -345,9 +360,10 @@ class CloudOpsBenchBackend:
         }
 
     def check_tcp(self, namespace: str, from_pod: str, host: str, port: int) -> dict[str, Any]:
+        service = _normalize_service_name(host, namespace)
         raw = self._lookup(
             "CheckServiceConnectivity",
-            {"namespace": namespace, "service_name": host, "port": port},
+            {"namespace": namespace, "service_name": service, "port": port},
         )
         if not isinstance(raw, str):
             return {"from": from_pod, "host": host, "port": port, "result": "NO_TOOL"}

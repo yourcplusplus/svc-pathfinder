@@ -121,6 +121,14 @@ def test_adapter_parses_dns_config_and_connectivity(tmp_path):
     assert tcp["result"] == "failed"
 
 
+def test_adapter_normalizes_fqdn_host(tmp_path):
+    backend = _backend(tmp_path)
+    tcp = backend.check_tcp("shop", "other-xyz-2", "demo.shop.svc.cluster.local", 3550)
+    assert tcp["result"] == "failed"
+    logs = backend.get_dns_logs("shop", "demo.shop.svc.cluster.local")
+    assert "connection refused" in logs
+
+
 def test_adapter_parses_dependencies_and_logs(tmp_path):
     backend = _backend(tmp_path)
     deps = backend.get_service_dependencies("shop", "demo")

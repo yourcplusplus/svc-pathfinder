@@ -11,11 +11,13 @@ from pathlib import Path
 class RuntimeConfig:
     model_id: str = "unset"
     temperature: float = 0.2
-    max_output_tokens: int = 2000
 
     max_steps: int = 8
     max_tool_calls: int = 6
-    max_input_tokens: int = 24_000
+    max_input_tokens: int = 24_000          # per LLM context budget
+    max_total_input_tokens: int = 200_000   # cumulative run budget
+    max_total_output_tokens: int = 40_000   # cumulative run budget
+    max_output_tokens: int = 2000           # per LLM response
     wall_clock_seconds: int = 90
 
     tool_timeout_seconds: int = 5
@@ -36,6 +38,8 @@ class RuntimeConfig:
             max_steps=int(os.getenv("SVCPATH_MAX_STEPS", "8")),
             max_tool_calls=int(os.getenv("SVCPATH_MAX_TOOL_CALLS", "6")),
             max_input_tokens=int(os.getenv("SVCPATH_MAX_INPUT_TOKENS", "24000")),
+            max_total_input_tokens=int(os.getenv("SVCPATH_MAX_TOTAL_INPUT_TOKENS", "200000")),
+            max_total_output_tokens=int(os.getenv("SVCPATH_MAX_TOTAL_OUTPUT_TOKENS", "40000")),
             wall_clock_seconds=int(os.getenv("SVCPATH_WALL_CLOCK_SECONDS", "90")),
             tool_timeout_seconds=int(os.getenv("SVCPATH_TOOL_TIMEOUT_SECONDS", "5")),
             retry_transient=int(os.getenv("SVCPATH_RETRY_TRANSIENT", "1")),
