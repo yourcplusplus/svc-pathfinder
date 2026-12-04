@@ -59,6 +59,21 @@ Nothing in this repository claims a diagnostic result that has not been run.
 The current test suite runs on real Cloud-OpsBench snapshots with a deterministic
 oracle; it validates the runtime and adapter, not model reasoning.
 
+## Documentation
+
+| Document | Purpose |
+|---|---|
+| `ROADMAP.md` | single-page phase plan and current status |
+| `docs/ARCHITECTURE.md` | system, loop, tools, context/memory, evidence/report diagrams |
+| `docs/SOURCE_AUDIT.md` | license/version/source audit and reuse boundaries |
+| `docs/REUSE_MATRIX.md` | reuse / rewrite / new / delete matrix |
+| `docs/SPECIALIST_PLAN.md` | file-level plan for the three specialists |
+| `docs/PILOT_CASES.md` | 6 Cloud-OpsBench cases + 2 fixtures + ground truth |
+| `docs/RUNTIME_SLICES.md` | vertical slice plan for loop/context/memory/guardrails |
+| `docs/EVALUATION_PLAN.md` | 24-run design, metrics, report schema, manifest |
+| `docs/DELIVERY.md` | delivery checklist and known gaps |
+| `docs/PROGRESS.md` | completed / not completed with test evidence |
+
 ## Quickstart
 
 ```bash

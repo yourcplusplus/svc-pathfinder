@@ -259,8 +259,9 @@ class AgentLoop:
                     }
                 )
                 if not execution.record.executed and execution.record.error_code == "BUDGET_EXHAUSTED":
+                    # Do not break: every tool_call_id needs a tool message, otherwise
+                    # the next OpenAI-compatible request is rejected with HTTP 400.
                     force_final = True
-                    break
 
         if final is None and error is None:
             error = (

@@ -228,6 +228,56 @@ async def test_invalid_output_is_repaired_on_second_try():
 
 
 @pytest.mark.asyncio
+async def test_every_tool_call_id_gets_a_message_when_budget_exhausts():
+    spec = SpecialistSpec(
+        name=SPEC.name,
+        objective=SPEC.objective,
+        system_prompt=SPEC.system_prompt,
+        allowed_tools=SPEC.allowed_tools,
+        max_steps=3,
+        max_tool_calls=1,
+    )
+    agent_loop, llm, _ = loop(
+        [
+            LLMResponse(
+                tool_calls=[
+                    LLMToolCall(
+                        id="t1",
+                        name="svc_get_service",
+                        arguments={"namespace": "shop", "name": "payments"},
+                    ),
+                    LLMToolCall(
+                        id="t2",
+                        name="svc_list_endpoints",
+                        arguments={"namespace": "shop", "service": "payments"},
+                    ),
+                    LLMToolCall(
+                        id="t3",
+                        name="svc_match_selector",
+                        arguments={"namespace": "shop", "service": "payments"},
+                    ),
+                ]
+            ),
+            LLMResponse(
+                content=json.dumps(
+                    {"status": "SUCCESS", "findings": [], "open_questions": [], "contradictions": []}
+                )
+            ),
+        ],
+        spec=spec,
+    )
+    result = await agent_loop.run(task(), spec)
+    assert len(result.tool_calls) == 3
+    assert result.tool_calls[0].status == ToolStatus.SUCCESS
+    assert result.tool_calls[1].error_code == "BUDGET_EXHAUSTED"
+    assert result.tool_calls[2].error_code == "BUDGET_EXHAUSTED"
+    tool_messages = [
+        m for m in llm.calls[1]["messages"] if m.get("role") == "tool"
+    ]
+    assert {m["tool_call_id"] for m in tool_messages} == {"t1", "t2", "t3"}
+
+
+@pytest.mark.asyncio
 async def test_finding_with_unknown_evidence_id_is_downgraded():
     agent_loop, _, _ = loop(
         [

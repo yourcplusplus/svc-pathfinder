@@ -7,6 +7,7 @@ import asyncio
 import json
 import os
 import subprocess
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -144,7 +145,21 @@ async def run_single(
     supporting_kinds: set[EvidenceKind] | None = None,
 ) -> CoordinatorRun:
     session = SessionMemory()
-    loop = AgentLoop(llm=client, backend=backend, registry=build_registry(), config=config, session=session)
+    # Fair baseline budget: same aggregate tool budget as the three specialists
+    # (3 x 6 tool calls) and enough context for a single growing transcript.
+    single_config = replace(
+        config,
+        max_steps=max(config.max_steps, 16),
+        max_tool_calls=max(config.max_tool_calls, 18),
+        max_input_tokens=max(config.max_input_tokens, 48_000),
+    )
+    loop = AgentLoop(
+        llm=client,
+        backend=backend,
+        registry=build_registry(),
+        config=single_config,
+        session=session,
+    )
     result = await SingleAgent(loop).run(task)
     verdict = verify([result])
     provenance = Provenance(
