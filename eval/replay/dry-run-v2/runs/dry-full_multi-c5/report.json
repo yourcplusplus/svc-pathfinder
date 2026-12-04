@@ -1,0 +1,232 @@
+{
+  "incident_id": "trainticket/service/21",
+  "status": "CONFIRMED",
+  "incident_summary": "Partial Service Unreachability. (target Service/ts-basic-service)",
+  "root_cause": {
+    "category": "DNS_RESOLUTION_FAILURE",
+    "target": {
+      "kind": "Service",
+      "namespace": "train-ticket",
+      "name": "ts-basic-service"
+    },
+    "explanation": "The backend Pod ts-basic-service-76b4574cb-ttvb6 runs with dnsPolicy=None and an explicit nameserver list of ['10.255.10.254'], which bypasses the cluster DNS (CoreDNS) resolver entirely; net_assess_dns deterministically returned DNS_MISCONFIGURED on exactly this basis (ev-dns_network-005). The application logs corroborate a name-resolution/connection failure to the Nacos registry: 'nacos registry, ts-basic-service register failed' and 'com.alibaba.nacos.api.exception.NacosException: Client not connected, current status:STARTING', with serverAddr pointing at nacos-0/1/2.nacos-headless.train-ticket.svc.cluster.local:8848, i.e. the app cannot reach the cluster-internal Nacos headless Service names (ev-dns_network-003). Because registration fails, the app never completes startup and never binds port 15680, consistent with the failed TCP test to ts-basic-service.train-ticket.svc.cluster.local:15680 from all three worker nodes (ev-dns_network-004). net_dns_lookup returned NO_TOOL (ev-dns_network-002), which is NOT a resolution result since the snapshot has no DNS query tool, so the DNS conclusion rests on dnsPolicy/nameserver config plus the Nacos resolution-failure logs. Confidence is held at 0.7 because the same Nacos 'Client not connected' error can also arise from L3/L4 reachability to Nacos rather than pure DNS, and the exact failure mode of nameserver 10.255.10.254 (NXDOMAIN vs timeout) could not be observed directly."
+  },
+  "supporting_evidence": [
+    {
+      "evidence_id": "ev-dns_network-001",
+      "summary": "no explicit DNS configuration for train-ticket/ts-basic-service-76b4574cb-ttvb6"
+    },
+    {
+      "evidence_id": "ev-dns_network-002",
+      "summary": "DNS ts-basic-service-76b4574cb-ttvb6 -> ts-basic-service.train-ticket.svc.cluster.local: NO_TOOL (snapshot has no DNS query tool; this is not a resolution result)"
+    },
+    {
+      "evidence_id": "ev-dns_network-003",
+      "summary": "DNS logs for ts-basic-service.train-ticket.svc.cluster.local: 3 lines"
+    },
+    {
+      "evidence_id": "ev-dns_network-004",
+      "summary": "TCP ts-basic-service-76b4574cb-ttvb6 -> ts-basic-service.train-ticket.svc.cluster.local:15680: failed"
+    },
+    {
+      "evidence_id": "ev-dns_network-005",
+      "summary": "DNS assessment ts-basic-service -> ts-basic-service.train-ticket.svc.cluster.local: DNS_MISCONFIGURED; dnsPolicy=None nameservers=['10.255.10.254'] overrides cluster DNS; TCP ts-basic-service.train-ticket.svc.cluster.local:15680 is failed; logs contain ['nacos', 'client not connected', 'register failed']"
+    },
+    {
+      "evidence_id": "ev-backend_workload-001",
+      "summary": "1 pod(s) in train-ticket, 0 ready (selector app=ts-basic-service)"
+    },
+    {
+      "evidence_id": "ev-backend_workload-002",
+      "summary": "Pod train-ticket/ts-basic-service-76b4574cb-ttvb6 phase=Running ready=True restarts=0"
+    },
+    {
+      "evidence_id": "ev-backend_workload-003",
+      "summary": "Pod train-ticket/ts-basic-service-76b4574cb-ttvb6 ready=True"
+    },
+    {
+      "evidence_id": "ev-backend_workload-005",
+      "summary": "logs train-ticket/ts-basic-service-76b4574cb-ttvb6: 6 lines, 3 error-like | [\"2026-03-17 03:45:57.361 ERROR 1 --- [           main] c.a.c.n.registry.NacosServiceRegistry    : nacos registry, ts-basic-service register failed...NacosRegis"
+    }
+  ],
+  "conflicting_evidence": [],
+  "confidence": 0.7,
+  "confidence_rationale": "all required evidence kinds are present and no conflict remains; open follow-ups do not affect the confirmed root cause",
+  "unresolved_questions": [
+    "Why is Pod ts-basic-service-76b4574cb-ttvb6 failing its tcpSocket readinessProbe on port 15680 (app not yet listening, slow Spring Boot startup, or probe timing)? — Backend Workload Agent scope.",
+    "Is the 60s initialDelaySeconds sufficient for this Spring Boot service's startup, and has the Pod been restarting?",
+    "The Deployment sets dnsPolicy: None with nameserver 10.255.10.254; if the app cannot resolve nacos it may never bind port 15680 — DNS & Network Agent scope.",
+    "Is the single replica (replicas: 1) sufficient, i.e. is the 'partial' symptom actually total unavailability for this Service since 0/1 endpoints are ready?",
+    "The Pod is Ready now with restarts=0, but the earlier snapshot showed 0/1 ready — was the readinessProbe (tcpSocket 15680, initialDelaySeconds 60) simply still in its startup window during the incident, i.e. a slow Spring Boot start rather than a persistent fault?",
+    "The list_pods call reported restarts=4 while get_pod reported restarts=0 for the same Pod name — is this a stale cache/aggregation difference, and if the Pod really restarted 4 times, what terminated it (no events were retained)?",
+    "Nacos registration fails with 'Client not connected, current status:STARTING' against nacos-0/1/2.nacos-headless...:8848 — is that a DNS resolution failure (Deployment uses dnsPolicy: None with nameserver 10.255.10.254) or a Nacos server availability issue? This is DNS & Network Agent scope.",
+    "Does the app's failFast=true Nacos registration setting cause it to exit or block startup when Nacos is unreachable, which could produce intermittent readiness flapping?",
+    "Does nameserver 10.255.10.254 actually answer for *.train-ticket.svc.cluster.local, or does it NXDOMAIN/timeout on cluster-internal names? A direct query from the Pod would settle this (no DNS query tool in this snapshot).",
+    "Is 10.255.10.254 reachable at L3 from the Pod network, and is it a node-local DNS cache that forwards to CoreDNS?",
+    "Is the Nacos 'Client not connected, current status:STARTING' caused by DNS failure to nacos-headless, or by TCP reachability to nacos-0/1/2:8848? A TCP check to nacos-0.nacos-headless.train-ticket.svc.cluster.local:8848 would disambiguate.",
+    "Was dnsPolicy=None with nameserver 10.255.10.254 an intentional node-local-DNS setup (which would need search domains for svc.cluster.local) or a misconfiguration?",
+    "another specialist did not complete cleanly; required evidence is unaffected"
+  ],
+  "analyst_notes": [
+    "Symptom is described as 'Partial Service Unreachability', but Endpoints show 0 ready / 1 total (ev-service_config-002) — with a single backend replica this is total unavailability of ts-basic-service, not partial.",
+    "The Service and Deployment are internally consistent (selector matches, 15680->15680/TCP matches containerPort 15680), so no Service Configuration defect explains the failure; the fault lies in Pod readiness.",
+    "ev-backend_workload-001 reports 0 ready of 1 pod, while ev-backend_workload-002 and ev-backend_workload-003 report the same Pod as ready=true — the readiness state changed between observations, so the 'not ready' condition is not currently reproducible.",
+    "ev-backend_workload-001 (list) reports restarts=4 for ts-basic-service-76b4574cb-ttvb6, but ev-backend_workload-002 (direct get) reports restarts=0; with 0 events retained (ev-backend_workload-004) the restart history cannot be corroborated.",
+    "The handoff asserts the Pod is failing its tcpSocket readinessProbe on 15680, but the current Pod state shows failing_probe=null and ready=true, and the logs show the app bound port 15680 — no probe-failure evidence exists in the workload layer.",
+    "The handoff states the Pod is 'Ready now with restarts=0', yet the Nacos registration failure at 2026-03-17T03:45:57 shows the app in a STARTING state unable to register; a Pod can be Ready via tcpSocket probe while still functionally unregistered with Nacos.",
+    "Symptom is 'Partial Service Unreachability' but the handoff's own Endpoints evidence shows 0 ready / 1 total; with a single replica this is total unavailability, not partial.",
+    "net_dns_lookup returned NO_TOOL (ev-dns_network-002), which must not be read as a successful resolution; the DNS_MISCONFIGURED verdict is config+log based only."
+  ],
+  "recommended_actions": [
+    {
+      "action": "Check the Pod dnsPolicy and dnsConfig nameservers",
+      "rationale": "read-only",
+      "read_only": true
+    },
+    {
+      "action": "Restore the intended DNS configuration (manual change)",
+      "rationale": "only after confirming the resolver",
+      "read_only": true
+    }
+  ],
+  "investigation_trace": [
+    {
+      "seq": 1,
+      "agent": "service_config",
+      "action": "svc_get_service({'namespace': 'train-ticket', 'name': 'ts-basic-service'})",
+      "detail": "SUCCESS",
+      "evidence_ids": [
+        "ev-service_config-001"
+      ]
+    },
+    {
+      "seq": 2,
+      "agent": "service_config",
+      "action": "svc_list_endpoints({'namespace': 'train-ticket', 'service': 'ts-basic-service'})",
+      "detail": "SUCCESS",
+      "evidence_ids": [
+        "ev-service_config-002"
+      ]
+    },
+    {
+      "seq": 3,
+      "agent": "service_config",
+      "action": "svc_get_app_yaml({'namespace': 'train-ticket', 'name': 'ts-basic-service'})",
+      "detail": "SUCCESS",
+      "evidence_ids": [
+        "ev-service_config-003"
+      ]
+    },
+    {
+      "seq": 4,
+      "agent": "service_config",
+      "action": "svc_match_selector({'namespace': 'train-ticket', 'service': 'ts-basic-service'})",
+      "detail": "SUCCESS",
+      "evidence_ids": [
+        "ev-service_config-004"
+      ]
+    },
+    {
+      "seq": 5,
+      "agent": "backend_workload",
+      "action": "wl_list_pods({'namespace': 'train-ticket', 'label_selector': 'app=ts-basic-service'})",
+      "detail": "SUCCESS",
+      "evidence_ids": [
+        "ev-backend_workload-001"
+      ]
+    },
+    {
+      "seq": 6,
+      "agent": "backend_workload",
+      "action": "wl_get_pod({'namespace': 'train-ticket', 'name': 'ts-basic-service-76b4574cb-ttvb6'})",
+      "detail": "SUCCESS",
+      "evidence_ids": [
+        "ev-backend_workload-002"
+      ]
+    },
+    {
+      "seq": 7,
+      "agent": "backend_workload",
+      "action": "wl_check_readiness({'namespace': 'train-ticket', 'name': 'ts-basic-service-76b4574cb-ttvb6'})",
+      "detail": "SUCCESS",
+      "evidence_ids": [
+        "ev-backend_workload-003"
+      ]
+    },
+    {
+      "seq": 8,
+      "agent": "backend_workload",
+      "action": "wl_get_events({'kind': 'Pod', 'name': 'ts-basic-service-76b4574cb-ttvb6', 'namespace': 'train-ticket'})",
+      "detail": "NO_DATA",
+      "evidence_ids": [
+        "ev-backend_workload-004"
+      ]
+    },
+    {
+      "seq": 9,
+      "agent": "backend_workload",
+      "action": "wl_get_logs({'namespace': 'train-ticket', 'pod': 'ts-basic-service-76b4574cb-ttvb6', 'tail_lines': 120})",
+      "detail": "SUCCESS",
+      "evidence_ids": [
+        "ev-backend_workload-005"
+      ]
+    },
+    {
+      "seq": 10,
+      "agent": "dns_network",
+      "action": "net_get_dns_config({'namespace': 'train-ticket', 'name': 'ts-basic-service-76b4574cb-ttvb6'})",
+      "detail": "NO_DATA",
+      "evidence_ids": [
+        "ev-dns_network-001"
+      ]
+    },
+    {
+      "seq": 11,
+      "agent": "dns_network",
+      "action": "net_dns_lookup({'namespace': 'train-ticket', 'from_pod': 'ts-basic-service-76b4574cb-ttvb6', 'host': 'ts-basic-service.train-ticket.svc.cluster.local'})",
+      "detail": "NO_DATA",
+      "evidence_ids": [
+        "ev-dns_network-002"
+      ]
+    },
+    {
+      "seq": 12,
+      "agent": "dns_network",
+      "action": "net_get_dns_logs({'namespace': 'train-ticket', 'query_name': 'ts-basic-service.train-ticket.svc.cluster.local', 'since_seconds': 900})",
+      "detail": "SUCCESS",
+      "evidence_ids": [
+        "ev-dns_network-003"
+      ]
+    },
+    {
+      "seq": 13,
+      "agent": "dns_network",
+      "action": "net_check_tcp({'namespace': 'train-ticket', 'from_pod': 'ts-basic-service-76b4574cb-ttvb6', 'host': 'ts-basic-service.train-ticket.svc.cluster.local', 'port': 15680})",
+      "detail": "SUCCESS",
+      "evidence_ids": [
+        "ev-dns_network-004"
+      ]
+    },
+    {
+      "seq": 14,
+      "agent": "dns_network",
+      "action": "net_assess_dns({'namespace': 'train-ticket', 'workload': 'ts-basic-service', 'host': 'ts-basic-service.train-ticket.svc.cluster.local', 'port': 15680, 'from_pod': 'ts-basic-service-76b4574cb-ttvb6'})",
+      "detail": "SUCCESS",
+      "evidence_ids": [
+        "ev-dns_network-005"
+      ]
+    }
+  ],
+  "provenance": {
+    "case_id": "trainticket/service/21",
+    "run_id": "dry-full_multi-c5",
+    "tool_backend": "cloudopsbench-snapshot",
+    "model_id": "deepseek-chat",
+    "prompt_hashes": {
+      "service_config": "0f4dd4ebfc106bd5888fd5920a4fc57c3cd0bd1c9b3f8164430f7e945aa9c1f4",
+      "backend_workload": "59912d2b408fc13cf252d19c6b026ac4fdd4eb75011158b969089d1b06c6024b",
+      "dns_network": "f8b6f26fad36a448ca9a965c213a4ec6e12a50915accd80b50d87cd07ff572c5"
+    },
+    "dataset_commit": "a38ef39616e1d1dfaa497948eb140ce5d58223cc"
+  }
+}

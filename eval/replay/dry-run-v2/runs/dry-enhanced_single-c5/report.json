@@ -1,0 +1,238 @@
+{
+  "incident_id": "trainticket/service/21",
+  "status": "PROBABLE",
+  "incident_summary": "Partial Service Unreachability. (target Service/ts-basic-service)",
+  "root_cause": {
+    "category": "DNS_RESOLUTION_FAILURE",
+    "target": {
+      "kind": "Service",
+      "namespace": "train-ticket",
+      "name": "ts-basic-service"
+    },
+    "explanation": "The ts-basic-service Deployment sets dnsPolicy: None with dnsConfig.nameservers=['10.255.10.254'], which replaces the cluster DNS resolver entirely, so in-cluster names such as ts-basic-service.train-ticket.svc.cluster.local and nacos-0/1/2.nacos-headless.train-ticket.svc.cluster.local:8848 are not resolvable through kube-dns. The deterministic DNS assessment returned DNS_MISCONFIGURED for exactly this reason, and the pod's own logs corroborate a name-resolution/connection failure to the Nacos headless service: 'nacos registry, ts-basic-service register failed' with 'com.alibaba.nacos.api.exception.NacosException: Client not connected, current status:STARTING' against serverAddr='nacos-0.nacos-headless.train-ticket.svc.cluster.local:8848,...'. TCP to ts-basic-service.train-ticket.svc.cluster.local:15680 failed from debug pods on worker-01, worker-02 and worker-03. Caveat: the snapshot has no direct DNS query tool (lookup returned NO_TOOL), so resolution failure is inferred from dnsConfig plus connectivity and logs rather than observed directly."
+  },
+  "supporting_evidence": [
+    {
+      "evidence_id": "ev-single_agent-010",
+      "summary": "DNS assessment ts-basic-service -> ts-basic-service.train-ticket.svc.cluster.local: DNS_MISCONFIGURED; dnsPolicy=None nameservers=['10.255.10.254'] overrides cluster DNS; TCP ts-basic-service.train-ticket.svc.cluster.local:15680 is failed; logs contain ['nacos', 'client not connected', 'register failed']"
+    },
+    {
+      "evidence_id": "ev-single_agent-012",
+      "summary": "DNS logs for ts-basic-service.train-ticket.svc.cluster.local: 3 lines"
+    },
+    {
+      "evidence_id": "ev-single_agent-013",
+      "summary": "logs train-ticket/ts-basic-service-76b4574cb-ttvb6: 6 lines, 3 error-like | [\"2026-03-17 03:45:57.361 ERROR 1 --- [           main] c.a.c.n.registry.NacosServiceRegistry    : nacos registry, ts-basic-service register failed...NacosRegis"
+    },
+    {
+      "evidence_id": "ev-single_agent-009",
+      "summary": "TCP ts-basic-service-76b4574cb-ttvb6 -> ts-basic-service.train-ticket.svc.cluster.local:15680: failed"
+    },
+    {
+      "evidence_id": "ev-single_agent-004",
+      "summary": "Pod train-ticket/ts-basic-service-76b4574cb-ttvb6 ready=True"
+    },
+    {
+      "evidence_id": "ev-single_agent-005",
+      "summary": "Pod train-ticket/ts-basic-service-76b4574cb-ttvb6 phase=Running ready=True restarts=0"
+    },
+    {
+      "evidence_id": "ev-single_agent-007",
+      "summary": "train-ticket/ts-basic-service dnsPolicy=None nameservers=['10.255.10.254']"
+    },
+    {
+      "evidence_id": "ev-single_agent-008",
+      "summary": "DNS ts-basic-service-76b4574cb-ttvb6 -> ts-basic-service.train-ticket.svc.cluster.local: NO_TOOL (snapshot has no DNS query tool; this is not a resolution result)"
+    },
+    {
+      "evidence_id": "ev-single_agent-014",
+      "summary": "TCP ts-basic-service-76b4574cb-ttvb6 -> 172.20.1.7:15680: NO_TOOL"
+    }
+  ],
+  "conflicting_evidence": [],
+  "confidence": 0.7,
+  "confidence_rationale": "supported by evidence but not fully confirmed: the specialist that produced the top finding did not complete cleanly",
+  "unresolved_questions": [
+    "Why does the EndpointSlice mark 172.20.1.7:15680 ready=false when the Pod reports ready=True with a passing tcpSocket readinessProbe on 15680 and 0 restarts? The snapshot exposes no EndpointSlice controller events to explain the divergence.",
+    "Is 10.255.10.254 a reachable resolver at all, and does it return NXDOMAIN, SERVFAIL or time out for cluster.local names? No DNS query tool exists in this snapshot (lookup returned NO_TOOL), so the failure mode is inferred, not observed.",
+    "Does the application actually listen on 15680 inside the pod? A direct pod-IP TCP check to 172.20.1.7:15680 returned NO_TOOL, so app-level listener health is unverified.",
+    "Is the Nacos registration failure a cause or a symptom? The 'Client not connected, current status:STARTING' error is consistent with broken DNS to nacos-headless, but it could also be Nacos server unavailability; nacos-0/1/2 pod health was not inspected.",
+    "Which of the five upstream callers (ts-gateway-service, ts-preserve-service, ts-preserve-other-service, ts-travel-service, ts-travel2-service) are actually erroring, and do they reach ts-basic-service via the Service name or via Nacos service discovery?",
+    "the specialist that produced the top finding did not complete cleanly"
+  ],
+  "analyst_notes": [
+    "Pod ts-basic-service-76b4574cb-ttvb6 is reported ready=True with restarts=0 and a tcpSocket readinessProbe on port 15680, yet the EndpointSlice lists its address 172.20.1.7:15680 as ready=false (0 ready / 1 total).",
+    "The Service selector, port (15680->15680/TCP) and containerPort all align and no NetworkPolicy exists, so configuration-level checks pass while end-to-end TCP to the Service name fails from all three workers.",
+    "The DNS assessment decision is DNS_MISCONFIGURED, but the underlying lookup tool returned NO_TOOL rather than an actual NXDOMAIN/SERVFAIL/TIMEOUT result, so the DNS verdict rests on dnsConfig plus indirect log and connectivity signals."
+  ],
+  "recommended_actions": [
+    {
+      "action": "Check the Pod dnsPolicy and dnsConfig nameservers",
+      "rationale": "read-only",
+      "read_only": true
+    },
+    {
+      "action": "Restore the intended DNS configuration (manual change)",
+      "rationale": "only after confirming the resolver",
+      "read_only": true
+    }
+  ],
+  "investigation_trace": [
+    {
+      "seq": 1,
+      "agent": "single_agent",
+      "action": "svc_get_service({'namespace': 'train-ticket', 'name': 'ts-basic-service'})",
+      "detail": "SUCCESS",
+      "evidence_ids": [
+        "ev-single_agent-001"
+      ]
+    },
+    {
+      "seq": 2,
+      "agent": "single_agent",
+      "action": "svc_list_endpoints({'namespace': 'train-ticket', 'service': 'ts-basic-service'})",
+      "detail": "SUCCESS",
+      "evidence_ids": [
+        "ev-single_agent-002"
+      ]
+    },
+    {
+      "seq": 3,
+      "agent": "single_agent",
+      "action": "svc_match_selector({'namespace': 'train-ticket', 'service': 'ts-basic-service'})",
+      "detail": "SUCCESS",
+      "evidence_ids": [
+        "ev-single_agent-003"
+      ]
+    },
+    {
+      "seq": 4,
+      "agent": "single_agent",
+      "action": "wl_check_readiness({'namespace': 'train-ticket', 'name': 'ts-basic-service-76b4574cb-ttvb6'})",
+      "detail": "SUCCESS",
+      "evidence_ids": [
+        "ev-single_agent-004"
+      ]
+    },
+    {
+      "seq": 5,
+      "agent": "single_agent",
+      "action": "wl_get_pod({'namespace': 'train-ticket', 'name': 'ts-basic-service-76b4574cb-ttvb6'})",
+      "detail": "SUCCESS",
+      "evidence_ids": [
+        "ev-single_agent-005"
+      ]
+    },
+    {
+      "seq": 6,
+      "agent": "single_agent",
+      "action": "svc_get_app_yaml({'namespace': 'train-ticket', 'name': 'ts-basic-service'})",
+      "detail": "SUCCESS",
+      "evidence_ids": [
+        "ev-single_agent-006"
+      ]
+    },
+    {
+      "seq": 7,
+      "agent": "single_agent",
+      "action": "net_get_dns_config({'namespace': 'train-ticket', 'name': 'ts-basic-service'})",
+      "detail": "SUCCESS",
+      "evidence_ids": [
+        "ev-single_agent-007"
+      ]
+    },
+    {
+      "seq": 8,
+      "agent": "single_agent",
+      "action": "net_dns_lookup({'namespace': 'train-ticket', 'from_pod': 'ts-basic-service-76b4574cb-ttvb6', 'host': 'ts-basic-service.train-ticket.svc.cluster.local'})",
+      "detail": "NO_DATA",
+      "evidence_ids": [
+        "ev-single_agent-008"
+      ]
+    },
+    {
+      "seq": 9,
+      "agent": "single_agent",
+      "action": "net_check_tcp({'namespace': 'train-ticket', 'from_pod': 'ts-basic-service-76b4574cb-ttvb6', 'host': 'ts-basic-service.train-ticket.svc.cluster.local', 'port': 15680})",
+      "detail": "SUCCESS",
+      "evidence_ids": [
+        "ev-single_agent-009"
+      ]
+    },
+    {
+      "seq": 10,
+      "agent": "single_agent",
+      "action": "net_assess_dns({'namespace': 'train-ticket', 'workload': 'ts-basic-service', 'host': 'ts-basic-service.train-ticket.svc.cluster.local', 'port': 15680, 'from_pod': 'ts-basic-service-76b4574cb-ttvb6'})",
+      "detail": "SUCCESS",
+      "evidence_ids": [
+        "ev-single_agent-010"
+      ]
+    },
+    {
+      "seq": 11,
+      "agent": "single_agent",
+      "action": "net_get_network_policies({'namespace': 'train-ticket'})",
+      "detail": "NO_DATA",
+      "evidence_ids": [
+        "ev-single_agent-011"
+      ]
+    },
+    {
+      "seq": 12,
+      "agent": "single_agent",
+      "action": "net_get_dns_logs({'namespace': 'train-ticket', 'query_name': 'ts-basic-service.train-ticket.svc.cluster.local', 'since_seconds': 900})",
+      "detail": "SUCCESS",
+      "evidence_ids": [
+        "ev-single_agent-012"
+      ]
+    },
+    {
+      "seq": 13,
+      "agent": "single_agent",
+      "action": "wl_get_logs({'namespace': 'train-ticket', 'pod': 'ts-basic-service-76b4574cb-ttvb6', 'tail_lines': 60})",
+      "detail": "SUCCESS",
+      "evidence_ids": [
+        "ev-single_agent-013"
+      ]
+    },
+    {
+      "seq": 14,
+      "agent": "single_agent",
+      "action": "net_check_tcp({'namespace': 'train-ticket', 'from_pod': 'ts-basic-service-76b4574cb-ttvb6', 'host': '172.20.1.7', 'port': 15680})",
+      "detail": "SUCCESS",
+      "evidence_ids": [
+        "ev-single_agent-014"
+      ]
+    },
+    {
+      "seq": 15,
+      "agent": "single_agent",
+      "action": "wl_get_events({'kind': 'Pod', 'name': 'ts-basic-service-76b4574cb-ttvb6', 'namespace': 'train-ticket'})",
+      "detail": "NO_DATA",
+      "evidence_ids": [
+        "ev-single_agent-015"
+      ]
+    },
+    {
+      "seq": 16,
+      "agent": "single_agent",
+      "action": "svc_get_service_dependencies({'namespace': 'train-ticket', 'service': 'ts-basic-service'})",
+      "detail": "SUCCESS",
+      "evidence_ids": [
+        "ev-single_agent-016"
+      ]
+    }
+  ],
+  "provenance": {
+    "case_id": "trainticket/service/21",
+    "run_id": "dry-enhanced_single-c5",
+    "tool_backend": "cloudopsbench-snapshot",
+    "model_id": "deepseek-chat",
+    "prompt_hashes": {
+      "service_config": "0f4dd4ebfc106bd5888fd5920a4fc57c3cd0bd1c9b3f8164430f7e945aa9c1f4",
+      "backend_workload": "59912d2b408fc13cf252d19c6b026ac4fdd4eb75011158b969089d1b06c6024b",
+      "dns_network": "f8b6f26fad36a448ca9a965c213a4ec6e12a50915accd80b50d87cd07ff572c5"
+    },
+    "dataset_commit": "a38ef39616e1d1dfaa497948eb140ce5d58223cc"
+  }
+}

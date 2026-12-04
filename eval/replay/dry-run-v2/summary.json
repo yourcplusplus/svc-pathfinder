@@ -1,0 +1,127 @@
+{
+  "experiment_id": "dry-run-v2",
+  "counted_in_72": false,
+  "case_key": "C5",
+  "case_id": "trainticket/service/21",
+  "profiles": [
+    {
+      "profile": "vanilla",
+      "run_id": "dry-vanilla-c5",
+      "report_status": "INSUFFICIENT_EVIDENCE",
+      "root_cause": null,
+      "checks": {
+        "profile_flags_match_expected": true,
+        "manifest_ready": true,
+        "trace": {
+          "run_start": 1,
+          "context_snapshot": 8,
+          "evidence": 18,
+          "handoff": 0,
+          "run_end": 1
+        },
+        "trace_ok": true,
+        "handoff_expected": false,
+        "handoff_ok": true,
+        "budget": {
+          "agents": 1,
+          "declared_profile_input_tokens": 200000,
+          "declared_profile_output_tokens": 40000,
+          "configured_total_input_tokens": 200000,
+          "configured_total_output_tokens": 40000,
+          "used_input_tokens": 39911,
+          "used_output_tokens": 3012,
+          "used_llm_calls": 8,
+          "used_tool_calls": 18
+        },
+        "grade_ok": true,
+        "required_evidence_closure": 0,
+        "process_milestone_closure": 1
+      }
+    },
+    {
+      "profile": "enhanced_single",
+      "run_id": "dry-enhanced_single-c5",
+      "report_status": "PROBABLE",
+      "root_cause": "DNS_RESOLUTION_FAILURE",
+      "checks": {
+        "profile_flags_match_expected": true,
+        "manifest_ready": true,
+        "trace": {
+          "run_start": 1,
+          "context_snapshot": 8,
+          "evidence": 16,
+          "handoff": 0,
+          "run_end": 1
+        },
+        "trace_ok": true,
+        "handoff_expected": false,
+        "handoff_ok": true,
+        "budget": {
+          "agents": 1,
+          "declared_profile_input_tokens": 200000,
+          "declared_profile_output_tokens": 40000,
+          "configured_total_input_tokens": 200000,
+          "configured_total_output_tokens": 40000,
+          "used_input_tokens": 54327,
+          "used_output_tokens": 4630,
+          "used_llm_calls": 8,
+          "used_tool_calls": 16
+        },
+        "grade_ok": true,
+        "required_evidence_closure": 1,
+        "process_milestone_closure": 1
+      }
+    },
+    {
+      "profile": "full_multi",
+      "run_id": "dry-full_multi-c5",
+      "report_status": "CONFIRMED",
+      "root_cause": "DNS_RESOLUTION_FAILURE",
+      "checks": {
+        "profile_flags_match_expected": true,
+        "manifest_ready": true,
+        "trace": {
+          "run_start": 3,
+          "context_snapshot": 13,
+          "evidence": 14,
+          "handoff": 2,
+          "run_end": 3
+        },
+        "trace_ok": true,
+        "handoff_expected": true,
+        "handoff_ok": true,
+        "budget": {
+          "agents": 3,
+          "declared_profile_input_tokens": 200000,
+          "declared_profile_output_tokens": 40000,
+          "configured_total_input_tokens": 600000,
+          "configured_total_output_tokens": 120000,
+          "used_input_tokens": 41511,
+          "used_output_tokens": 5408,
+          "used_llm_calls": 13,
+          "used_tool_calls": 14
+        },
+        "grade_ok": true,
+        "required_evidence_closure": 1,
+        "process_milestone_closure": 1
+      }
+    }
+  ],
+  "checks": {
+    "all_profile_flags_match": true,
+    "all_traces_ok": true,
+    "all_handoff_expected": true,
+    "all_grades_ok": true,
+    "budget_equal_across_profiles": false,
+    "configured_input_tokens": [
+      200000,
+      200000,
+      600000
+    ],
+    "configured_output_tokens": [
+      40000,
+      40000,
+      120000
+    ]
+  }
+}

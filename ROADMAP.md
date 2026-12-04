@@ -63,10 +63,14 @@ polish (P1/P2 below) is **not** complete; optional Phases 5–6 are not counted.
    - Fixtures: `eval/replay/fixtures-v2/` — 6/6 passed.
 4. **Coverage Set data ready** (`refs/Cloud-OpsBench-hard`, 8/8; raw not committed):
    - `eval/cases/hard.json` + `eval/cases/hard.sha256` + `eval/v2/hard_set_hashes.json`.
-   - **Next:** Stage 1 dry run (1 case × 3 Profiles) → Stage 1 72 runs.
-5. P2 runtime: explicit tool_call/decision/compaction trace events,
+5. **Stage 1 dry run executed but blocked** (`eval/replay/dry-run-v2/`):
+   - profile flags / manifest / trace / handoff / grader checks pass;
+   - budget fairness fails: Single 200k/40k vs Full Multi 600k/120k.
+   - **Next:** choose shared vs divided specialist budget, re-run dry run,
+     then merge `grader-v2` to main before Stage 1 72 runs.
+6. P2 runtime: explicit tool_call/decision/compaction trace events,
    Compaction Retention metric, LLM triage/plan, parallel specialist fan-out.
-6. Optional Phase 5 ReflectRAG, Phase 6 Kind.
+7. Optional Phase 5 ReflectRAG, Phase 6 Kind.
 
 ## Fixed decisions
 

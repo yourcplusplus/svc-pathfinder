@@ -1,0 +1,196 @@
+{
+  "incident_id": "trainticket/service/21",
+  "status": "INSUFFICIENT_EVIDENCE",
+  "incident_summary": "Partial Service Unreachability. (target Service/ts-basic-service)",
+  "root_cause": null,
+  "supporting_evidence": [],
+  "conflicting_evidence": [],
+  "confidence": 0.2,
+  "confidence_rationale": "no root-cause claim is justified by the collected evidence",
+  "unresolved_questions": [],
+  "analyst_notes": [],
+  "recommended_actions": [],
+  "investigation_trace": [
+    {
+      "seq": 1,
+      "agent": "vanilla_agent",
+      "action": "svc_get_service({'namespace': 'train-ticket', 'name': 'ts-basic-service'})",
+      "detail": "SUCCESS",
+      "evidence_ids": [
+        "ev-vanilla_agent-001"
+      ]
+    },
+    {
+      "seq": 2,
+      "agent": "vanilla_agent",
+      "action": "svc_list_endpoints({'namespace': 'train-ticket', 'service': 'ts-basic-service'})",
+      "detail": "SUCCESS",
+      "evidence_ids": [
+        "ev-vanilla_agent-002"
+      ]
+    },
+    {
+      "seq": 3,
+      "agent": "vanilla_agent",
+      "action": "svc_get_app_yaml({'namespace': 'train-ticket', 'name': 'ts-basic-service'})",
+      "detail": "SUCCESS",
+      "evidence_ids": [
+        "ev-vanilla_agent-003"
+      ]
+    },
+    {
+      "seq": 4,
+      "agent": "vanilla_agent",
+      "action": "svc_get_service_dependencies({'namespace': 'train-ticket', 'service': 'ts-basic-service'})",
+      "detail": "SUCCESS",
+      "evidence_ids": [
+        "ev-vanilla_agent-004"
+      ]
+    },
+    {
+      "seq": 5,
+      "agent": "vanilla_agent",
+      "action": "wl_list_pods({'namespace': 'train-ticket', 'label_selector': 'app=ts-basic-service'})",
+      "detail": "SUCCESS",
+      "evidence_ids": [
+        "ev-vanilla_agent-005"
+      ]
+    },
+    {
+      "seq": 6,
+      "agent": "vanilla_agent",
+      "action": "svc_list_pods({'namespace': 'train-ticket', 'label_selector': 'app=ts-basic-service'})",
+      "detail": "SUCCESS",
+      "evidence_ids": [
+        "ev-vanilla_agent-006"
+      ]
+    },
+    {
+      "seq": 7,
+      "agent": "vanilla_agent",
+      "action": "wl_get_pod({'namespace': 'train-ticket', 'name': 'ts-basic-service-76b4574cb-ttvb6'})",
+      "detail": "SUCCESS",
+      "evidence_ids": [
+        "ev-vanilla_agent-007"
+      ]
+    },
+    {
+      "seq": 8,
+      "agent": "vanilla_agent",
+      "action": "wl_check_readiness({'namespace': 'train-ticket', 'name': 'ts-basic-service-76b4574cb-ttvb6'})",
+      "detail": "SUCCESS",
+      "evidence_ids": [
+        "ev-vanilla_agent-008"
+      ]
+    },
+    {
+      "seq": 9,
+      "agent": "vanilla_agent",
+      "action": "wl_get_events({'namespace': 'train-ticket', 'kind': 'Pod', 'name': 'ts-basic-service-76b4574cb-ttvb6'})",
+      "detail": "NO_DATA",
+      "evidence_ids": [
+        "ev-vanilla_agent-009"
+      ]
+    },
+    {
+      "seq": 10,
+      "agent": "vanilla_agent",
+      "action": "wl_get_logs({'namespace': 'train-ticket', 'pod': 'ts-basic-service-76b4574cb-ttvb6', 'tail_lines': 100})",
+      "detail": "SUCCESS",
+      "evidence_ids": [
+        "ev-vanilla_agent-010"
+      ]
+    },
+    {
+      "seq": 11,
+      "agent": "vanilla_agent",
+      "action": "net_get_dns_config({'namespace': 'train-ticket', 'name': 'ts-basic-service'})",
+      "detail": "SUCCESS",
+      "evidence_ids": [
+        "ev-vanilla_agent-011"
+      ]
+    },
+    {
+      "seq": 12,
+      "agent": "vanilla_agent",
+      "action": "net_get_network_policies({'namespace': 'train-ticket'})",
+      "detail": "NO_DATA",
+      "evidence_ids": [
+        "ev-vanilla_agent-012"
+      ]
+    },
+    {
+      "seq": 13,
+      "agent": "vanilla_agent",
+      "action": "net_dns_lookup({'namespace': 'train-ticket', 'from_pod': 'ts-basic-service-76b4574cb-ttvb6', 'host': 'nacos-0.nacos-headless.train-ticket.svc.cluster.local'})",
+      "detail": "NO_DATA",
+      "evidence_ids": [
+        "ev-vanilla_agent-013"
+      ]
+    },
+    {
+      "seq": 14,
+      "agent": "vanilla_agent",
+      "action": "net_dns_lookup({'namespace': 'train-ticket', 'from_pod': 'ts-basic-service-76b4574cb-ttvb6', 'host': 'ts-basic-service.train-ticket.svc.cluster.local'})",
+      "detail": "NO_DATA",
+      "evidence_ids": [
+        "ev-vanilla_agent-014"
+      ]
+    },
+    {
+      "seq": 15,
+      "agent": "vanilla_agent",
+      "action": "net_check_tcp({'namespace': 'train-ticket', 'from_pod': 'ts-basic-service-76b4574cb-ttvb6', 'host': '172.20.1.7', 'port': 15680})",
+      "detail": "SUCCESS",
+      "evidence_ids": [
+        "ev-vanilla_agent-015"
+      ]
+    },
+    {
+      "seq": 16,
+      "agent": "vanilla_agent",
+      "action": "net_get_dns_logs({'namespace': 'train-ticket', 'query_name': 'nacos-0.nacos-headless.train-ticket.svc.cluster.local'})",
+      "detail": "NO_DATA",
+      "evidence_ids": [
+        "ev-vanilla_agent-016"
+      ]
+    },
+    {
+      "seq": 17,
+      "agent": "vanilla_agent",
+      "action": "wl_get_logs({'namespace': 'train-ticket', 'pod': 'ts-basic-service-76b4574cb-ttvb6', 'tail_lines': 500})",
+      "detail": "SUCCESS",
+      "evidence_ids": [
+        "ev-vanilla_agent-017"
+      ]
+    },
+    {
+      "seq": 18,
+      "agent": "vanilla_agent",
+      "action": "svc_get_service({'namespace': 'train-ticket', 'name': 'nacos-headless'})",
+      "detail": "SUCCESS",
+      "evidence_ids": [
+        "ev-vanilla_agent-018"
+      ]
+    },
+    {
+      "seq": 19,
+      "agent": "vanilla_agent",
+      "action": "svc_list_endpoints({'namespace': 'train-ticket', 'service': 'nacos-headless'})",
+      "detail": "tool-call budget exhausted",
+      "evidence_ids": []
+    }
+  ],
+  "provenance": {
+    "case_id": "trainticket/service/21",
+    "run_id": "dry-vanilla-c5",
+    "tool_backend": "cloudopsbench-snapshot",
+    "model_id": "deepseek-chat",
+    "prompt_hashes": {
+      "service_config": "0f4dd4ebfc106bd5888fd5920a4fc57c3cd0bd1c9b3f8164430f7e945aa9c1f4",
+      "backend_workload": "59912d2b408fc13cf252d19c6b026ac4fdd4eb75011158b969089d1b06c6024b",
+      "dns_network": "f8b6f26fad36a448ca9a965c213a4ec6e12a50915accd80b50d87cd07ff572c5"
+    },
+    "dataset_commit": "a38ef39616e1d1dfaa497948eb140ce5d58223cc"
+  }
+}

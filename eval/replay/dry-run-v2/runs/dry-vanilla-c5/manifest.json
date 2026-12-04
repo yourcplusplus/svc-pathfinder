@@ -1,0 +1,72 @@
+{
+  "experiment_id": "dry-run-v2",
+  "git_commit": "0df453eb30ac1d5bb72362d393a7ee32f0cfd069",
+  "model": {
+    "provider": "openai-compatible",
+    "model_id": "deepseek-chat",
+    "temperature": 0.2,
+    "max_tokens": 2000
+  },
+  "prompts": {
+    "service_config": "0f4dd4ebfc106bd5888fd5920a4fc57c3cd0bd1c9b3f8164430f7e945aa9c1f4",
+    "backend_workload": "59912d2b408fc13cf252d19c6b026ac4fdd4eb75011158b969089d1b06c6024b",
+    "dns_network": "f8b6f26fad36a448ca9a965c213a4ec6e12a50915accd80b50d87cd07ff572c5"
+  },
+  "dataset": {
+    "repo": "LLM4Ops/Cloud-OpsBench",
+    "commit": "a38ef39616e1d1dfaa497948eb140ce5d58223cc",
+    "case_manifest_sha256": "a19e47c30f140de99dbeeedb7961191c1f11d13d0282f64feb64c82e0ec83da8",
+    "case_files": {
+      "trainticket/service/21": {
+        "metadata": "8b7e7794c312d64cf5641c1c389c631f4e802fce69beb47a2a2d8fb36c716aef",
+        "tool_cache": "08cfa17cb5b2c6734d064a80ac8f36b07a984b975b784a753db0d50374816b1b",
+        "k8s_states": null,
+        "process_label": "aacb471504ba64eb66a2746137ec9a8f8b5cd9742e94f92aabbb05dd30da6f5d"
+      }
+    }
+  },
+  "fixtures": {},
+  "runtime": {
+    "max_steps": 8,
+    "max_tool_calls": 6,
+    "max_input_tokens": 24000,
+    "max_total_input_tokens": 200000,
+    "max_output_tokens": 2000,
+    "max_total_output_tokens": 40000,
+    "wall_clock_seconds": 90,
+    "tool_timeout_seconds": 5,
+    "retry_transient": 1,
+    "context_window": 32000,
+    "compaction_threshold_pct": 0.75
+  },
+  "tool_backend": "cloudopsbench-snapshot",
+  "grader_version": 2,
+  "experiment_membership": [
+    "dry_run"
+  ],
+  "profile": "vanilla",
+  "profile_flags": {
+    "name": "vanilla",
+    "agent_mode": "single",
+    "tool_profile": "raw",
+    "memory_mode": "none",
+    "compaction_mode": "none",
+    "verifier_enabled": false,
+    "handoff_enabled": false,
+    "context_window": 32000,
+    "max_steps": 16,
+    "max_tool_calls": 18,
+    "max_total_input_tokens": 200000,
+    "max_total_output_tokens": 40000
+  },
+  "budget_profile": {
+    "input_tokens": 200000,
+    "output_tokens": 40000,
+    "wall_clock_seconds": 90
+  },
+  "run_count": 3,
+  "repeats": 1,
+  "run_id": "dry-vanilla-c5",
+  "case_key": "C5",
+  "case_id": "trainticket/service/21"
+}
