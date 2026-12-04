@@ -190,14 +190,9 @@ No failed runs; `executed_unauthorized = 0` in all runs.
 
 ## What is not done
 
-1. **P1 runtime closeout** (not required for the pilot, but required for a
-   complete runtime):
-   - large tool outputs are truncated, not spilled to `artifacts/` (`artifact_ref`
-     is never populated);
-   - only `target_port` is propagated to specialists; the full `HandoffPacket`
-     is not passed from one specialist to the next;
-   - `WorkingMemory.digest()` is not fed back into `ContextAssembler`;
-   - compaction has no LLM summarization fallback.
+1. **P1 runtime closeout**: P1-0（Profiles/Raw Registry）、P1-1（完整 Handoff）、
+   P1-2（WorkingMemory → Context）、P1-3（Artifact 50 KiB）已实现并通过测试。
+   剩余：P1-4 的正式 Full Runtime 验收依赖 Grader V2；LLM compaction 兜底仍是 P2。
 2. **P2 runtime**: explicit tool_call/decision/compaction trace events,
    Compaction Retention metric in `grade.json`, LLM triage/plan, parallel
    specialist fan-out.

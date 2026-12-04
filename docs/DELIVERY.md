@@ -48,7 +48,7 @@
 | Cloud-OpsBench snapshot adapter | ✅ | `tools/backends/cloudopsbench.py` |
 | Kubernetes API adapter optional | ❌ | not implemented (post-MVP) |
 | Structured result with source/timestamp/resource/trust | ✅ | `ToolResult` + `Evidence` |
-| Large output spill + reference | ❌ | `artifact_ref` exists but is never set |
+| Large output spill + reference | ✅ | `runtime/artifacts.py`: >50 KiB serialized output → file + sha256 + `artifact_ref` |
 
 ## §9.5 D — Diagnosis Report Schema
 
@@ -120,7 +120,7 @@ Not duplicated from OCR-QE:
 ## Known gaps (must stay visible)
 
 1. No real Kubernetes API adapter (Fixture + snapshot only).
-2. `artifact_ref` never populated; large outputs are truncated, not spilled.
+2. Artifact spill only triggers above 50 KiB serialized bytes; small outputs stay in context by design.
 3. Context compaction has no LLM summarization fallback and no provider tokenizer.
 4. Knowledge Memory is a protocol stub; ReflectRAG is Phase 5.
 5. Coordinator routing is rule-based, not LLM triage/plan.

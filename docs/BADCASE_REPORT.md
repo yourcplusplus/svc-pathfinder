@@ -77,7 +77,7 @@ $ .venv/bin/python -m pytest -q
 
 1. Stage 1 尚未运行，自动捕获只在测试中验证；真实 72-run 失败捕获待 Stage 1。
 2. Model Evaluation 类型的 Badcase（BC-004/008 的行为层）还没有固定模型配置的评测记录。
-3. `promote` 只做静态校验（commit/test 存在），没有执行测试；CI 可用 `pytest` 统一跑。
+3. `promote` 要求 `FIXED` + 存在的 `fix_commit` + 存在的测试节点 + `test_evidence.passed`；它本身不执行 pytest，CI 负责执行并记录 output hash。
 4. 没有 Web UI；按设计不需要。
 
 ## 6. 使用方式

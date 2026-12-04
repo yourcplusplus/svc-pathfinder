@@ -1,6 +1,6 @@
 # SvcPathfinder — Evaluation V2 Design
 
-> 状态：**已审核并批准（2026-12-04）；V2-0 完成；P1 待实施。未修改 Runtime，未跑新实验，未覆盖 `pilot-v1.4`。**
+> 状态：**已审核并批准（2026-12-04）；V2-0 完成；P1-0～P1-3 已实现；P1-4 基础验收；Grader V2 待实现。未覆盖 `pilot-v1.4`。**
 > 目标：从“6 个案例能跑通”升级为“在什么任务条件下，Memory / Handoff / Compaction / Verifier / 专业工具分别带来什么收益、付出什么成本”。
 > 原则：先设计、后实现；一次只改变一个主要变量；不做统计显著性结论。
 
@@ -51,7 +51,7 @@
 - Guardrails 做主动越权测试；
 - v1.4 的 6 个案例保留为 Regression Set。
 
-### 0.2 V2 新增（本文档提出，尚未定稿）
+### 0.2 V2 新增（2026-12-04 已批准）
 
 - **Vanilla Baseline vs Full Runtime**（整体方案收益）；
 - **Memory ON/OFF**（WorkingMemory 是否真正进入 Context 并改善跨步骤信息利用）；
@@ -706,15 +706,16 @@ python scripts/badcase.py verify
 | Memory OFF 变成“清空上下文” | OFF 保留普通历史，只去掉 digest |
 | Verifier OFF 变成“非法输出” | OFF 保留 schema 校验 |
 | 统计过度解读 | 3 次重复只作 pilot；不报显著性 |
-| 成本/时间 | Stage 1 只跑 96 runs，B–F 按需 |
+| 成本/时间 | Stage 1 只跑 72 unique runs，B–F 按需 |
 
 ---
 
 ## 11. 当前状态与下一步
 
-- 本文档是设计稿，未改 Runtime；
-- V2-0 扫描未完成（raw 不可达，API 限额，jsDelivr 可用）；
+- 本文档已批准；V2-0 完成（`docs/V2-0_SCAN_REPORT.md`, commit `41cbc89`）；
+- P1-0～P1-3 已实现并测试；P1-4 为基本验收；Badcase Registry 已落地（`ce28852`）；
 - `pilot-v1.4` 与 `af06501` 保持不变；
-- 下一步：审核本文档 + V2-0 报告 → 冻结 Coverage Set → P1 → Grader V2 → Stage 1（Experiment 0 + A）。
+- **下一步：Grader V2 设计与实现 → Stage 1 Dry Run → Stage 1 72 runs**；
+- Stage 1 前不启动 72 runs；Langfuse 延后。
 
 **最终叙事目标**：不是证明 Multi-Agent 一定赢，而是回答“在什么任务条件下，Memory、Handoff、Compaction、Verifier 和专业工具分别产生什么收益、付出什么成本”。

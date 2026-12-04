@@ -133,17 +133,21 @@ flowchart LR
 | Session | append-only TraceEvent + EvidenceStore | one incident | append only |
 | Knowledge | ReflectRAG / runbooks | cross incident | read-only (Phase 5) |
 
-Cross-agent context: `SpecialistTask` carries the target Service and `target_port`
-(populated from the Service spec), so the DNS agent does not guess a port. The
-full `HandoffPacket` is not yet propagated from one specialist to the next; that
-is a P1 gap tracked in `ROADMAP.md`.
+Cross-agent context: `SpecialistTask` carries the target Service and `target_port`.
+After each specialist, the Coordinator builds a full `HandoffPacket`
+(`HandoffBuilder.from_results`) and appends a `handoff` trace event; the next
+specialist receives confirmed facts, evidence ids, open questions and
+contradictions. See `tests/test_handoff.py`.
 
 Context compression today:
 
-- token estimate: `len(text) // 4`; threshold 75% of 32k;
-- tool output: 2,000 chars, table/log head+keyword+tail;
+- token estimate: `len(text) // 4`; threshold 75% of the context window;
+- tool output: 2,000 chars in context; serialized output > 50 KiB is spilled to
+  `artifacts/<run>/<agent>-<tool>-<sha>.bin` with sha256 and `artifact_ref`;
 - compaction: keep system + task + last 8 history messages; deterministic digest of dropped history (objective, tools, first lines, evidence ids);
-- **not yet**: LLM summarization fallback, provider tokenizer, artifact spill.
+- WorkingMemory digest is injected into the context for `enhanced_single` and
+  `full_multi` profiles;
+- **not yet**: LLM summarization fallback, provider tokenizer, Knowledge Memory.
 
 ## 6. Evidence and report
 

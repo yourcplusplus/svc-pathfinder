@@ -40,6 +40,7 @@ SvcPathfinder — Evidence-grounded Multi-Agent Runtime for Kubernetes Service C
 | V2-0 扫描 | commit `41cbc89`；91/91 Service Routing 案例 |
 | Evaluation V2 设计冻结 | commit `07753da` |
 | P1 + B1 首版 | commit `d47e6cb` |
+| Badcase test evidence + reconcile + HANDOFF | commit `ce28852`（交接时 HEAD） |
 | 原始失败记录 | `eval/results/pilot-v1.0`–`v1.3` 保留，不删除 |
 
 ## 3. 已完成
