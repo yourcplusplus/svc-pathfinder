@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Callable
 
 from svc_pathfinder.config import RuntimeConfig
 from svc_pathfinder.orchestrator.report import build_report
@@ -12,7 +12,6 @@ from svc_pathfinder.runtime.loop import AgentLoop, LLMClient
 from svc_pathfinder.runtime.memory import HandoffBuilder, SessionMemory
 from svc_pathfinder.runtime.profiles import Profile
 from svc_pathfinder.runtime.schema import (
-    AgentStatus,
     DiagnosisReport,
     EvidenceKind,
     Provenance,
@@ -170,6 +169,8 @@ class Coordinator:
                 "open_questions": len(handoff.open_questions),
                 "contradictions": len(handoff.contradictions),
                 "evidence_ids": handoff.evidence_ids,
+                "objective_present": bool(handoff.objective.strip()),
+                "context_digest_present": bool(handoff.context_digest.strip()),
             },
             evidence_ids=handoff.evidence_ids,
         )

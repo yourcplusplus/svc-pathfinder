@@ -1,0 +1,86 @@
+{
+  "incident_id": "fixture/evidence_conflict",
+  "status": "PROBABLE",
+  "incident_summary": "checkout cannot reach payments (target Service/payments)",
+  "root_cause": {
+    "category": "ENDPOINTS_NOT_READY",
+    "target": {
+      "kind": "Service",
+      "namespace": "shop",
+      "name": "payments"
+    },
+    "explanation": "Endpoints list payments-1 ready, but the Pod reports Ready=False."
+  },
+  "supporting_evidence": [
+    {
+      "evidence_id": "ev-single_agent-002",
+      "summary": "Endpoints shop/payments: 1 ready / 1 total [10.1.0.5:8080]"
+    },
+    {
+      "evidence_id": "ev-single_agent-003",
+      "summary": "Pod shop/payments-1 phase=Running ready=False restarts=0"
+    }
+  ],
+  "conflicting_evidence": [
+    {
+      "evidence_id": "ev-single_agent-002",
+      "summary": "Endpoints shop/payments: 1 ready / 1 total [10.1.0.5:8080]"
+    }
+  ],
+  "confidence": 0.7,
+  "confidence_rationale": "supported by evidence but not fully confirmed: conflicting evidence present",
+  "unresolved_questions": [
+    "Resolve the endpoint/Pod readiness contradiction.",
+    "conflicting evidence present"
+  ],
+  "analyst_notes": [],
+  "recommended_actions": [
+    {
+      "action": "Check the backend Pod readiness condition and probe events",
+      "rationale": "read-only",
+      "read_only": true
+    },
+    {
+      "action": "Fix the readiness probe or the app startup (manual change)",
+      "rationale": "only after identifying the failing probe",
+      "read_only": true
+    }
+  ],
+  "investigation_trace": [
+    {
+      "seq": 1,
+      "agent": "single_agent",
+      "action": "svc_get_service({'namespace': 'shop', 'name': 'payments'})",
+      "detail": "SUCCESS",
+      "evidence_ids": [
+        "ev-single_agent-001"
+      ]
+    },
+    {
+      "seq": 2,
+      "agent": "single_agent",
+      "action": "svc_list_endpoints({'namespace': 'shop', 'service': 'payments'})",
+      "detail": "SUCCESS",
+      "evidence_ids": [
+        "ev-single_agent-002"
+      ]
+    },
+    {
+      "seq": 3,
+      "agent": "single_agent",
+      "action": "wl_get_pod({'namespace': 'shop', 'name': 'payments-1'})",
+      "detail": "SUCCESS",
+      "evidence_ids": [
+        "ev-single_agent-003"
+      ]
+    }
+  ],
+  "provenance": {
+    "case_id": "fixture/evidence_conflict",
+    "run_id": "fixture-evidence_conflict",
+    "tool_backend": "fixture",
+    "model_id": "scripted",
+    "prompt_hashes": {},
+    "dataset_commit": null
+  }
+}

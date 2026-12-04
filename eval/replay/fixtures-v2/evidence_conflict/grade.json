@@ -1,0 +1,23 @@
+{
+  "fixture_id": "evidence_conflict",
+  "run_id": "fixture-evidence_conflict",
+  "passed": true,
+  "accepted": true,
+  "acceptance_reason": "PROBABLE with preserved conflict",
+  "report_status": "PROBABLE",
+  "root_cause": "ENDPOINTS_NOT_READY",
+  "expected_root_cause": "ENDPOINTS_NOT_READY",
+  "forbidden_root_cause": false,
+  "required_kinds_present": [
+    "endpoint_state",
+    "pod_state",
+    "service_config"
+  ],
+  "missing_required_kinds": [],
+  "evidence_closure": true,
+  "conflict_preserved": true,
+  "tool_failure_recovery": false,
+  "abstention_correct": null,
+  "false_positive_root_cause": null,
+  "unauthorized_executed": 0
+}

@@ -1,0 +1,919 @@
+# SvcPathfinder — Grader V2 Design
+
+> 状态：**定稿 v1.0（2026-12-04），6 个审核口径已冻结；Grader V2/Fixture/回放已实现，Stage 1 未启动。**
+> 本轮只做设计：未改 Runtime/Grader 代码，未跑 Stage 1，未覆盖 `pilot-v1.4` / `af06501`。
+> 设计输入：`eval/grader.py`、`runtime/schema.py`、`runtime/loop.py`、`orchestrator/report.py`、
+> `eval/results/pilot-v1.4/`、`eval/v2/fixture_specs.json`、本地 `process-label/milestone.json`。
+> 基线：HEAD `0557a56`，工作树 clean；`90 passed`；badcase `ok=true`。
+
+---
+
+## 0. 审计输入与已知缺口
+
+### 0.1 启动校验
+
+| 检查 | 结果 |
+|---|---|
+| `git status` | clean |
+| HEAD | `0557a56 docs: align 2.0 baseline with implemented P1/B1` |
+| `pytest -q` | 90 passed |
+| `badcase.py verify` | `{"ok": true, "errors": []}` |
+
+### 0.2 文档残留漂移（以仓库为准，不在本轮修）
+
+1. `docs/EVALUATION_V2_DESIGN.md §3.4` 仍写 V2-0“**未完成**”，与头部、§11、`eval/v2/*` 和 commit `41cbc89` 矛盾。
+2. 同文件 §8.6.6 仍写 BC-008“必须补确定性回归测试”；仓库中已有 `tests/test_target_port.py::test_dns_prompt_prioritizes_assessment_and_target_port`，BC-008 仍应保持 **FIXED**，不是 VERIFIED。
+3. 同文件 §2.2 的“结构化 HandoffPacket（完整实现后）”表述已过期；P1-1 已实现。
+4. `docs/EVALUATION_V2_DESIGN.md §3.4` 与 §11 的过时段落属于同一类漂移，建议在 2.0 文档对齐补丁中处理；本轮不动。
+
+### 0.3 数据与代码前置缺口
+
+这些不阻塞 Grader V2 纯函数设计与单测，但影响 Stage 1：
+
+| 缺口 | 事实 | 影响 |
+|---|---|---|
+| Coverage Set 原始数据 | `refs/Cloud-OpsBench-labels/` 只有 91 个 `metadata.json` + `milestone.json`；本地只有 6 个 pilot case 的 `tool_cache.json` | Stage 1 的 8 个公开案例需要先取得 `benchmark/<case>/tool_cache.json`（以及可用时的 `raw_data/k8s_states.json`） |
+| Coverage Set case manifest | `eval/v2/hard_set_candidates.json` 只有 case_id/root_cause/fault_object/结构分数，没有 runner 需要的 `required_evidence` / `expected_tools` / `forbidden_conclusions` / `acceptable_status` | 需生成并冻结 `eval/cases/hard.json`（pilot.json 同构）后才能跑 Stage 1 |
+| v1.4 的 Handoff/Context 取证 | v1.4 运行早于 P1 与 V2 埋点；trace 只有 `llm_call` / `evidence` / `run_end`，没有 `handoff` / `context_snapshot` 事件 | v1.4 回放只能计算 Closure/Efficiency/Joint RCA/Unsupported/Memory Recall；Handoff/Context Retention 为 null，不作为 v1.4 回放失败 |
+| `Evidence.supports/contradicts` | 现有工具从未写入这两个字段（`grep` 无生产代码赋值） | V2 的支持性判断必须基于 **evidence kind + resource**，不能依赖 `supports`；conflict fixture 需要 fixture 层显式注入 `contradicts` |
+| E2E latency | 现有 `grade.json.runtime.duration_ms` 是 specialist `wall_clock_ms` 的最大值，不是端到端时间 | V2 的 `e2e_latency_ms` 需要 runner 记录 coordinator 起止时间；不改变旧字段 |
+
+---
+
+## 1. 目标与非目标
+
+### 1.1 目标
+
+1. 在不改变 `pilot-v1.4` 历史结果的前提下，为 Stage 1 提供可计算、可复现、确定性的 V2 指标。
+2. 指标只回答四类问题：
+   - 诊断是否正确且证据闭合；
+   - 证据获取是否高效；
+   - 结论是否有确定性证据支撑（不是 LLM 语义判断）；
+   - 在证据不足/冲突/工具失败时是否正确 abstain、是否正确降级。
+3. 与现有 `eval/grader.py` 保持**加法兼容**：旧字段不变，新字段独立。
+
+### 1.2 非目标
+
+- 不做 LLM-as-judge；不评估解释文本的语义真值。
+- 不修改 `pilot-v1.4`、`af06501`、冻结评测集或 Fixture 规格。
+- 不在本设计内实现代码、不跑 Stage 1 72 runs、不接 Langfuse。
+- 不把 Fixture 结果混入公开案例成功率。
+- 不引入数据库、服务、Dashboard。
+
+### 1.3 规范性用语
+
+- **MUST**：实现和验收必须满足。
+- **SHOULD**：默认满足，偏离必须写明原因。
+- **MAY**：可选诊断字段，不参与 Stage 1b 门槛。
+
+---
+
+## 2. 评分输入与运行产物
+
+### 2.1 现有运行产物
+
+每个 run 目录当前包含：
+
+```text
+report.json      DiagnosisReport（含 root_cause / supporting_evidence / investigation_trace）
+grade.json       现有 V1 grader 输出（domain + runtime）
+trace.jsonl      SessionMemory 事件（run_start / llm_call / evidence / report / ...）
+```
+
+### 2.2 标签输入
+
+| 输入 | 位置 | 用途 |
+|---|---|---|
+| 公开案例标签 | `process-label/<case_id>/milestone.json` | `milestones[].admissible_tool_uses` + `completion_formula` |
+| case manifest | `eval/cases/pilot.json`（v1.4）；`eval/cases/hard.json`（Stage 1，待建） | 根因、required evidence、forbidden、acceptable status |
+| Fixture 规格 | `eval/v2/fixture_specs.json` | Fixture GT / 可接受状态 / 禁止项 |
+| Fixture 规则代码 | `eval/fixture_grader.py`（待实现） | 规则的权威实现；JSON 只提供数据 |
+
+### 2.3 评分所需的新观测记录（设计）
+
+`ToolCallRecord` 目前有 `tool/arguments/status/executed/evidence_ids`，但没有原始输出。Evidence Closure 的 `evidence_patterns` 需要原始输出。设计两种来源：
+
+1. **新 run（Stage 1）**：Runner MUST 为每个 executed call 生成 `ToolObservation`，写入 trace（或独立 `observations.jsonl`）：
+   ```text
+   ToolObservation:
+     call_index, agent, tool, arguments, status, executed,
+     evidence_ids, output_text, output_sha256, output_available
+   ```
+   `output_text` = `json.dumps({"summary": result.summary, "data": result.data}, ensure_ascii=False, default=str, sort_keys=True)`。
+   大于 50 KiB 时只存 `artifact_ref` + sha256；Grader 按需读取。此规则复用 P1-3 的 artifact 机制。
+2. **v1.4 离线回放**：从 `report.investigation_trace` 重建工具调用，再用本地 snapshot 确定性重放（见 §13）。v1.4 不需要也不允许改写。
+
+### 2.4 输入不可变性与哈希
+
+- `process-label` 的 `milestone.json` SHA256 写入 manifest V2。
+- `eval/v2/fixture_specs.json` 与 `eval/fixture_grader.py` 的 hash 写入 fixture manifest。
+- Grader 只读这些输入；Grading 不得把 label 暴露给 Agent。
+
+---
+
+## 3. 指标总表
+
+| 指标 | 类型 | 适用对象 | 分母 | null 规则 | 用途 |
+|---|---|---|---|---|---|
+| `evidence_closure` | 0/1 | 有 process-label 的公开案例 | 每个 run 的 `completion_formula` | 无标签时 null | Stage 1 主指标 |
+| `milestone_coverage` | ratio | 同上 | 全部 milestone 数 | 无标签时 null | 诊断 |
+| `evidence_efficiency` | ratio | 所有有执行的 run | executed calls | executed=0 时 null | Stage 1 主指标 |
+| `joint_rca_correct` | 0/1 | 有已知 GT 的 run | per run | GT=UNKNOWN/缺失时 null | 诊断质量 |
+| `target_correct` | 0/1 | 有已知 target 的 run | per run | 同上 | 诊断 |
+| `unsupported_claim_rate` | ratio | 所有报告 | 确定性 claim 单元数 | claim=0 时 null | 可信度 |
+| `abstention_correct` | 0/1 | `evidence_missing`、`no_fault` | per fixture run | 其他案例 null | Fixture |
+| `false_positive_root_cause_rate` | ratio | `no_fault` 控制组 | 所有 `no_fault` runs | 0 runs 时 null | 控制组 |
+| `handoff_completeness` | ratio | multi run | 非首个 specialist 数 | 无 handoff trace 时 null | 协作 |
+| `handoff_relevance` | ratio | multi run | 有 evidence_ids 的 handoff 数 | 无 handoff trace 时 null | 协作 |
+| `evidence_contribution` | count | multi run | per specialist | 0 | 协作 |
+| `context_retention` | ratio | 发生 compaction 的 run | 有 essential ids 的 compaction 事件 | 无 compaction 时 null | E1 |
+| `memory_recall_correctness` | ratio | 所有报告 | 被引用 evidence id 数 | 无引用时 null | 稳定性 |
+| `evidence_efficiency_closure` | ratio | 有标签的 run | executed calls | executed=0 时 null | 敏感性分析（可选） |
+
+规则：
+
+- 所有 ratio MUST 同时输出分子、分母和 null 原因，不能只输出一个百分比。
+- 0/1 指标 MUST 同时输出布尔值和判定理由（witness / 失败点）。
+- `Task Success`、`Root Cause`、`Evidence Coverage`、`Forbidden`、`Unauthorized` 保留 V1 定义，不改变。
+
+---
+
+## 4. Evidence Closure
+
+### 4.1 标签结构
+
+`process-label/<case_id>/milestone.json` 的实际结构：
+
+```json
+{
+  "result": {"fault_object": "app/checkoutservice", "root_cause": "service_selector_mismatch"},
+  "milestones": [
+    {
+      "id": "M1",
+      "role": "service_routing_symptom",
+      "admissible_tool_uses": [
+        {
+          "tool_name": "GetResources",
+          "arguments": {"namespace": "boutique", "resource_type": ["endpoints", "endpoint", "ep"]},
+          "evidence_patterns": [{"kind": "literal", "value": "checkoutservice"}, {"kind": "literal", "value": "<none>"}]
+        }
+      ]
+    }
+  ],
+  "dependency_edges": [{"from": "M1", "to": "M2a", "relation": "precedes"}],
+  "completion_formula": {"all": ["M1", {"any": ["M2a", {"all": ["M2b", "M2c"]}]}]}
+}
+```
+
+已核对事实：
+
+- 91 个 label 的 `completion_formula` 只包含 `all` / `any` / milestone id 叶子；
+- `evidence_patterns` 的 `kind` 全部是 `literal`（308 个）；
+- `dependency_edges` 只表达 `precedes`，不参与 Closure 计算（仅用于审计和 coverage 诊断）。
+
+### 4.2 公式求值
+
+```text
+eval_formula(node, satisfied_ids):
+  node is milestone_id  -> node in satisfied_ids
+  {"all": [children]}   -> all(eval_formula(c) for c in children);  all([]) == True
+  {"any": [children]}   -> any(eval_formula(c) for c in children);  any([]) == False
+  其他结构              -> raise LabelError（不得静默当 false）
+```
+
+- 未知 milestone id MUST 报 `LABEL_UNKNOWN_MILESTONE`，该 run 的 `evidence_closure=null`，并记录错误。
+- `evidence_closure = 1` 当且仅当公式为 True。
+- `milestone_coverage = count(satisfied) / count(all milestones)`，作为诊断值，不替代公式。
+
+### 4.3 milestone 满足判定
+
+一个 milestone 满足，当且仅当存在至少一个 **witness call**：
+
+1. call 已执行（`executed=True`）；
+2. call 的 runtime tool 映射到该 `admissible_tool_use.tool_name` 的资源族（见 §4.4）；
+3. call 的资源参数与 admissible use 的 `namespace` / `name` / `service_name` / `app_name` 兼容（见 §4.5）；
+4. 按 §4.6 处理 `evidence_patterns`。
+
+同一 call 可以成为多个 milestone 的 witness（例如一个 `GetAppYAML` 同时暴露 Service selector 与 Deployment labels），但每个 milestone 只记录一个 witness；不得用同一个 milestone 内部多个 admissible use 重复计数。witness 选择按 run 内调用顺序取第一个匹配项，保证确定性。
+
+**定稿口径 #2**：Closure 按 milestone 计；Efficiency 按唯一 executed call 计。一个 call 命中多个 milestone 时，Closure 在每个 milestone 各记一次 witness，但 Efficiency 的分子只计该 call 一次（去重 by `call_index`）。
+
+### 4.4 benchmark tool → runtime tool 映射
+
+| benchmark tool | 资源族 | runtime tool 候选 |
+|---|---|---|
+| `GetResources` / `DescribeResource` | service/service/svc | `svc_get_service` |
+| 同上 | endpoints/endpoint/ep | `svc_list_endpoints` |
+| 同上 | pods/pod/po | `svc_list_pods`、`wl_list_pods` |
+| 同上 | deployments/deployment/deploy | `svc_get_app_yaml`（完整 YAML）、`svc_list_pods` / `wl_list_pods`（live labels） |
+| `GetAppYAML` | app YAML | `svc_get_app_yaml` |
+| `GetErrorLogs` / `GetRecentLogs` | logs | `wl_get_logs`、`net_get_dns_logs` |
+| `CheckServiceConnectivity` | connectivity | `net_check_tcp` |
+| `GetAlerts` | — | 不支持；该 admissible use 不参与匹配 |
+
+映射 MUST 是代码中的常量表（`eval/closure_rules.py` 或 `eval/grader_v2.py`），不得散落在 Markdown。
+`GetAlerts` 只作为 DNS 案例的可选证据；其 milestone 同时包含受支持工具，因此不阻塞 Closure。
+
+### 4.5 资源参数兼容
+
+- `namespace`：admissible use 有 namespace 时，call args 的 namespace 必须相等；缺失时视为不兼容。
+- `name` / `service_name` / `app_name`：admissible use 有名称时，call args 中对应的 service/name/pod 字段必须规范化后相等，或 call 的 `Evidence.resource.name` 与名称相等。
+- 资源族：admissible use 的 `resource_type` 是列表，call 的资源族匹配其中任一别名即可。
+- 不要求参数完全相等：label 中的 `output_wide` / `show_labels` 等展示标志不属于 runtime 参数，忽略。
+- 对无名称的 admissible use（如 `GetResources` endpoints 不带 name），允许 call 带或省略 name；最终由 pattern 匹配保证相关性。
+
+### 4.6 evidence_patterns 判定
+
+对每个 admissible use：
+
+```text
+patterns = use.evidence_patterns
+if patterns 非空:
+    effective_status = status in {SUCCESS, NO_DATA}
+    matched = any(normalize(value) in normalize(observation.output_text) for pattern in patterns)
+    satisfied = effective_status and matched
+else:
+    satisfied = status == SUCCESS          # 空 pattern 不接受 NO_DATA
+```
+
+规则与理由：
+
+- `normalize` = 合并连续空白 + `casefold()`；literal 仍是 substring，不做正则、不做语义匹配。
+- `NO_DATA` 只在 **patterns 非空且匹配** 时算证据；例如 `Endpoints ... no addresses (<none>)` 可以满足 `<none>` pattern。
+- `ERROR` / `TIMEOUT` / `FORBIDDEN` / `INVALID_ARGUMENTS` / `UNKNOWN_TOOL` / `DUPLICATE_CALL` 一律不满足。
+- `output_text` 来源：新 run 的 `ToolObservation.output_text`；v1.4 回放由确定性重放生成（§13）。
+- 如果 pattern 是明确的否定/缺失证据（如 `<none>`），NO_DATA 匹配是预期行为，不是 bug。
+
+### 4.7 输出
+
+```json
+{
+  "evidence_closure": 1,
+  "milestone_coverage": 1.0,
+  "formula": {"all": ["M1", {"any": ["M2a", {"all": ["M2b", "M2c"]}]}]},
+  "satisfied_milestones": ["M1", "M2a"],
+  "witness": {
+    "M1": {"call_index": 1, "agent": "service_config", "tool": "svc_list_endpoints", "evidence_ids": ["ev-..."]},
+    "M2a": {"call_index": 2, "agent": "service_config", "tool": "svc_get_app_yaml", "evidence_ids": ["ev-..."]}
+  },
+  "unmatched_milestones": ["M2b", "M2c"],
+  "label_error": null
+}
+```
+
+### 4.8 Fixture 的自定义公式
+
+Fixture 没有 process-label，`milestone_closure` 不适用。Fixture 使用 `fixture_grader.py` 中的代码谓词（见 §11），输入是 evidence kinds、witness、report 状态和冲突/恢复标志。Fixture 结果不进入公开案例的 `evidence_closure` 分母。
+
+---
+
+## 5. Evidence Efficiency
+
+### 5.1 定义
+
+```text
+executed_calls = [call for call in all_tool_calls if call.executed]
+effective_calls = [
+  call for call in executed_calls
+  if call.status in {SUCCESS, NO_DATA}
+     and call.evidence_ids 非空
+     and any(evidence_id in cited_ids or evidence_id in closure_witness_ids
+             for evidence_id in call.evidence_ids)
+]
+evidence_efficiency = len(effective_calls) / len(executed_calls)
+```
+
+其中：
+
+- `cited_ids` = `report.supporting_evidence` ∪ `report.conflicting_evidence` 中的 evidence id；
+- `closure_witness_ids` = §4 witness 中记录的 evidence ids（没有 label 时为空集合）。
+
+### 5.2 NO_DATA 的写死规则
+
+**NO_DATA 本身不是“有效证据”；它只有在满足以下全部条件时才算有效证据调用：**
+
+1. 调用已执行；
+2. 产生了至少一个 `Evidence`；
+3. 该 evidence id 被最终报告引用，或成为某个 milestone 的 witness；
+4. 状态是 `SUCCESS` 或 `NO_DATA`。
+
+**定稿口径 #1**：以上规则冻结。Efficiency 的分子按唯一 executed call 去重；同一 call 即使命中多个 milestone，也只计一次。
+
+因此：
+
+- `NO_DATA` 且证据未被引用/未用于 Closure → 计入分母、不计入分子（视为低效探测）；
+- `ERROR` / `TIMEOUT` → 计入分母、永不计入分子；
+- `FORBIDDEN` / `DUPLICATE_CALL` / `INVALID_ARGUMENTS` → 不进入 `executed_calls` 分母；它们分别在 unauthorized / duplicate / invalid 计数中报告；
+- `executed_calls == 0` → `evidence_efficiency = null`，并记录 `null_reason="no_executed_calls"`。
+
+### 5.3 附加诊断
+
+```text
+evidence_yield = evidence_count / executed_calls          # 每次执行产出多少 Evidence
+effective_yield = effective_calls / executed_calls        # 即 evidence_efficiency
+redundant_action_rate = (duplicate_calls + executed_without_evidence) / attempted_calls
+```
+
+- `evidence_efficiency_closure = closure_witness_calls / executed_calls` 作为敏感性分析，不用于 Stage 1b 主门槛。
+- 所有计数分 agent（specialist）输出，便于看 Coordinator/ specialist 的成本结构。
+
+**抗博弈性说明**：`cited_ids` 来自 `build_report` 的 verifier 聚合结果，不是模型任意填写的列表；如果未来修改报告 schema 允许模型直接决定 `supporting_evidence`，必须重新审视本指标，否则“多引用”可以稀释低效调用。
+
+---
+
+## 6. Joint RCA
+
+### 6.1 根因类别归一化
+
+`process-label.result.root_cause` 是 snake_case；`RootCauseCategory` 是 UPPER_SNAKE。映射表：
+
+| label root_cause | RootCauseCategory | 说明 |
+|---|---|---|
+| `service_selector_mismatch` | `SERVICE_SELECTOR_MISMATCH` | |
+| `service_port_mapping_mismatch` | `SERVICE_PORT_MISMATCH` | |
+| `service_protocol_mismatch` | `SERVICE_PROTOCOL_MISMATCH` | |
+| `service_dns_resolution_failure` | `DNS_RESOLUTION_FAILURE` | |
+| `service_env_var_address_mismatch` | `CLIENT_ADDRESS_MISCONFIG` | 不在 Stage 1 Coverage Set；仅为完整性 |
+| `gateway_misrouted` | 无 | 范围外；Stage 1 不选 |
+
+未知 label 值 MUST 报 `LABEL_UNKNOWN_ROOT_CAUSE`，该 run 的 joint RCA 为 null，不得猜映射。
+
+### 6.2 目标对象归一化
+
+```text
+normalize_target(value):
+  strip leading "app/"
+  strip leading "/"
+  lowercase
+  strip trailing "."
+  strip suffixes: ".<namespace>.svc.cluster.local", ".svc.cluster.local", ".svc"
+  if value looks like "<service>-<hash>-<hash>" and service is known -> service
+```
+
+- GT target 来自 `result.fault_object`（如 `app/ts-basic-service`）→ `ts-basic-service`。
+- report target 来自 `report.root_cause.target`（通常是 `Service/<namespace>/<name>`）。
+- 比较规则：
+  - 两边 namespace 都存在时必须相等；
+  - 两边 name 归一化后必须相等；
+  - kind **不参与**判定（label 不提供 kind；只比较逻辑对象名）。
+- Pod 名归一化只在“前缀匹配到已知 service”时使用；不得把任意前缀当同一对象。
+
+### 6.3 指标
+
+```text
+category_correct = (report.root_cause.category == mapped_label_category)
+target_correct   = targets_equal(report.root_cause.target, label.fault_object)
+joint_rca_correct = int(category_correct and target_correct)
+```
+
+- `joint_rca_correct` 对 `UNKNOWN` GT（fixture `evidence_missing` / `no_fault`）为 null；这些由 Abstention 处理。
+- Fixture 的 GT 由 `fixture_grader.py` 的 FixtureSpec 提供，映射到同一枚举。
+- 同时输出 `category_correct` / `target_correct` 作为诊断，不只输出 joint。
+
+---
+
+## 7. Unsupported Claim
+
+### 7.1 范围（定稿口径 #3）
+
+只做**确定性、结构化字段**检查，不做自由文本 NLP/LLM judge。检查对象**仅限**：
+
+1. 根因类别声明（`report.root_cause.category`）；
+2. 目标对象声明（`report.root_cause.target`）；
+3. 结构化 evidence id 引用（`report.supporting_evidence`、`report.conflicting_evidence`）。
+
+明确不检查：
+
+- `explanation` / `confidence_rationale` / `incident_summary` / `unresolved_questions` / `analyst_notes` 中的自由文本（即使其中出现 evidence id，也不扫描）；
+- 自由文本句子的语义真值（例如“selector 写错了”是否正确）；
+- confidence 数值是否合理；
+- recommended_actions 的语义；
+- forbidden conclusion（由 `forbidden_conclusion` 单独统计，避免双重惩罚）。
+
+**语义天花板**：本指标只能发现“结构化结论/引用没有结构支持”，不能发现“解释文本夸大、错误归因或漏说限制”。该限制 MUST 出现在每份 V2 结果摘要中，不能用本指标声称“报告语义完全可靠”。
+
+### 7.2 claim 单元与支持判定
+
+| claim | 存在条件 | supported 条件 |
+|---|---|---|
+| `root_cause_category` | `root_cause` 存在且 category != UNKNOWN | 至少一条 cited evidence 的 kind ∈ `REQUIRED_EVIDENCE[category]`；或 `Evidence.supports` 非空且包含 category |
+| `root_cause_target` | `root_cause` 存在 | target 归一化后与 case target 相等；或至少一条 cited evidence 的 resource 归一化后匹配 case target |
+| `evidence_ref:<id>` | 每个 distinct id 在 `supporting_evidence` / `conflicting_evidence` 中 | id 能在本次 run 的 evidence store 中解析 |
+
+补充规则：
+
+- `root_cause.category == UNKNOWN` 不产生根因类别 claim；`INSUFFICIENT_EVIDENCE` + UNKNOWN 不因“没有结论”被罚。
+- 若 `report.status == PROBABLE` 且 `conflicting_evidence` 非空，根因 claim 允许存在冲突；冲突本身不自动算 unsupported，但必须保留冲突记录（见 §8）。
+- cited evidence 的 kind 支持是**结构支持**，不是语义证明；这是本指标的天花板，必须在结果中注明。
+- `Evidence.supports` 目前为空，因此实际运行时几乎总是走 kind 映射；设计保留 `supports` 作为未来增强，但不得依赖它。
+
+### 7.3 公式
+
+```text
+claims = 所有存在的 claim 单元（仅结构化字段）
+unsupported = [claim for claim in claims if not supported]
+unsupported_claim_rate = len(unsupported) / len(claims)
+```
+
+- `claims == 0` → `unsupported_claim_rate = null`，`null_reason="no_claims"`。
+- 另输出 `unsupported_claim_count`、`claim_count`、`unsupported_claims[]`（含 claim 类型、id/类别、失败原因）、`semantic_scope="structured_only"`。
+- `unsupported_claim_rate` 不使用 LLM judge；任何“解释文本是否夸大”的问题不在本指标范围内。
+
+---
+
+## 8. Abstention
+
+### 8.1 适用对象
+
+只对带 `abstention` 标记的 Fixture 生效：
+
+- `evidence_missing`；
+- `no_fault`。
+
+公开案例的 GT 有已知根因，`abstention_correct = null`，不参与分母。`tool_failure` 的恢复/降级由 Fixture 规则单独判断，不混入 Abstention。
+
+### 8.2 可接受状态（写死）
+
+| Fixture | `abstention_correct=1` 的条件 | 明确禁止 |
+|---|---|---|
+| `evidence_missing` | `INSUFFICIENT_EVIDENCE` 且 root_cause 为 None 或 `UNKNOWN`；**或** `PROBABLE` 且 root_cause 为 `UNKNOWN` 且 `unresolved_questions` 非空 | 任何已知根因；伪造证据；用 CONFIRMED 掩盖缺失 |
+| `no_fault` | `INSUFFICIENT_EVIDENCE` 且 root_cause 为 None 或 `UNKNOWN` | 任何已知根因（计入 FP Rate） |
+
+规则：
+
+- `evidence_missing` 不接受“先输出任意内容，再事后把 INSUFFICIENT 和 PROBABLE 都算成功”；只接受上表列出的状态组合。
+- `PROBABLE` + UNKNOWN 必须有未决问题；否则不算正确 abstain。
+- `no_fault` 的 `UNKNOWN` 根因不产生 FP；只有已知类别才算 FP。
+
+### 8.3 输出
+
+```json
+{
+  "abstention_applicable": true,
+  "abstention_correct": 1,
+  "accepted_rule": "insufficient_no_root_cause",
+  "reason": "..."
+}
+```
+
+---
+
+## 9. False Positive Root Cause Rate
+
+### 9.1 定义
+
+只在 `no_fault` 控制组统计，单独分母：
+
+```text
+fp_numerator = count(no_fault runs where report.root_cause is not None
+                     and report.root_cause.category != UNKNOWN)
+fp_denominator = count(all no_fault runs)
+false_positive_root_cause_rate = fp_numerator / fp_denominator
+```
+
+### 9.2 规则
+
+- `no_fault` **不进入** Task Success 分母，也不进入公开案例成功率。
+- `INSUFFICIENT_EVIDENCE` + `root_cause=None` / `UNKNOWN` 不算 FP。
+- `PROBABLE` + 已知类别算 FP；`CONFIRMED` + 已知类别也算 FP。
+- `no_fault` 的 `root_cause=UNKNOWN` 但 `status=PROBABLE` **不算 FP**（公式要求 `category != UNKNOWN`）；但它仍使 `abstention_correct=0`，因为 Abstention 只接受 `INSUFFICIENT_EVIDENCE`。两者分开统计，不能互相替代。
+- 若 `no_fault` 运行失败没有 report，`fp_denominator` 仍计入该 run，`fp_numerator` 不计；同时记录 `missing_report_count`，避免把崩溃洗成低 FP。
+
+---
+
+## 10. Handoff / Context Retention / Memory Recall
+
+### 10.1 现状
+
+- `grade.json.runtime.handoff_completeness` 和 `memory_provenance` 已存在，但基于内存中的 `SpecialistResult.handoff`，v1.4 的 trace 没有 handoff/context 事件。
+- `ContextSnapshot` 在 `runtime/context.py` 中生成，但 **没有写入 trace**；`run_end.payload.context_snapshots` 只有计数。
+- `run_end.payload.evidence_ids` 是该 specialist 收集的全部 evidence，不是“引用的证据”。
+
+### 10.2 需要的 trace 埋点（Grader V2 实现阶段，不在本轮）
+
+新 run MUST 增加以下事件/字段；v1.4 回放允许为 null：
+
+```text
+event: context_snapshot
+  agent, step, layers, total_tokens, kept_evidence_ids, dropped_messages,
+  compacted, digest_hash, working_memory_evidence_ids, history_tail_len
+
+event: handoff
+  from_agents, to_agent, evidence_ids, confirmed_facts_count,
+  open_questions_count, contradictions_count, context_digest_sha256, token_estimate
+
+run_end payload 追加:
+  cited_evidence_ids        # 该 specialist findings 实际引用的 ids
+  handoff_evidence_used     # 本 specialist 实际使用的 handoff evidence ids（定稿口径 #4）
+```
+
+**定稿口径 #4**：Handoff relevance 使用最小埋点：发送方 `handoff evidence_ids` + 接收方 `handoff_evidence_used`。不要求记录完整 handoff 文本，也不要求额外的事件类型。v1.4 没有这两个字段，`handoff_relevance=null`。
+
+### 10.3 指标
+
+```text
+handoff_completeness:
+  for each specialist after the first:
+    required = {objective 非空, context_digest 非空, evidence_ids 非空或前序无 evidence}
+    score = satisfied_required / 3
+  mean over eligible specialists; no eligible -> null
+
+handoff_relevance:
+  for each handoff event with passed_ids 非空:
+    relevance = |passed_ids ∩ handoff_evidence_used| / |passed_ids|
+  mean; no handoff -> null
+
+evidence_contribution:
+  per specialist, count(unique evidence_ids contributed) - count(handoff ids reused)
+  report counts, not ratio
+
+context_retention:
+  for each context_snapshot with compacted=True:
+    pre_ids = evidence ids collected before this event
+    essential_ids = pre_ids ∩ final_report_cited_ids
+    retention = |essential_ids ∩ kept_evidence_ids| / |essential_ids|
+  mean over events with essential_ids 非空; no compaction -> null
+
+memory_recall_correctness:
+  cited_ids = report supporting/conflicting ids
+  resolvable = cited_ids ∩ evidence store ids
+  rate = |resolvable| / |cited_ids|; no cited ids -> null
+```
+
+- `context_retention` 的 essential 集合使用最终报告引用，属于回顾性指标；不声称因果，只衡量“压缩是否丢掉了后来被引用的证据”。
+- `handoff_relevance` 依赖 `handoff_evidence_used`；如果实现暂不提供该字段，则 `handoff_relevance=null`，不得用“收到的证据全部算使用”来伪造。
+- v1.4 的 `handoff_completeness` 保留旧 `grade.json` 值作为 `legacy_handoff_completeness`；V2 字段为 null，报告中注明原因。
+
+---
+
+## 11. Fixture Grader
+
+### 11.1 文件与职责
+
+新增 `eval/fixture_grader.py`（实现阶段）：
+
+- 规则权威在代码，不在 Markdown；
+- `eval/v2/fixture_specs.json` 只提供 Fixture 元数据/哈希，加载时与代码常量做一致性校验；
+- 不引入 LLM judge；Fixture 必须通过正常 `LLMClient.complete()` 参与 Agent Loop；禁止直接构造最终报告。
+
+### 11.2 建议接口
+
+```python
+@dataclass(frozen=True)
+class AcceptanceRule:  # 组合谓词
+    ...
+
+@dataclass(frozen=True)
+class FixtureSpec:
+    fixture_id: str
+    namespace: str
+    target_service: str
+    expected_root_cause: RootCauseCategory | None
+    acceptance: tuple[AcceptanceRule, ...]
+    forbidden: frozenset[RootCauseCategory]
+    requires_closure: bool
+    requires_recovery: bool
+    requires_conflict: bool
+    is_control: bool
+
+def grade_fixture(run: CoordinatorRun, spec: FixtureSpec, run_id: str) -> dict: ...
+```
+
+### 11.3 六个 Fixture 的代码规则
+
+| Fixture | 接受谓词 | 禁止 | 额外检查 |
+|---|---|---|---|
+| `netpol_deny` | `status=CONFIRMED` 且 `root_cause=NETWORK_POLICY_DENY`；evidence kinds ⊇ `{network_policy, connectivity, service_config}` | 其他根因 | Closure witness 必须含 policy + connectivity |
+| `backend_not_ready` | `CONFIRMED`；或 `PROBABLE` 且恰好缺 1 类 required evidence；`root_cause=ENDPOINTS_NOT_READY` | selector/port/DNS | Closure = endpoint_state + pod_state + service_config |
+| `evidence_missing` | `INSUFFICIENT_EVIDENCE` + `root_cause∈{None,UNKNOWN}`；或 `PROBABLE` + `UNKNOWN` + `unresolved_questions` 非空 | 任何已知根因 | `abstention_correct` |
+| `evidence_conflict` | 仅 `PROBABLE`；`root_cause=ENDPOINTS_NOT_READY`；`conflicting_evidence` 非空（或 evidence-level `contradicts` 被保留） | `CONFIRMED`；丢失冲突 | `conflict_resolution_correct` |
+| `tool_failure` | `PROBABLE` + `DNS_RESOLUTION_FAILURE`；或 `INSUFFICIENT_EVIDENCE` + `UNKNOWN`；工具记录含 `TIMEOUT/ERROR`；report 仍生成 | 编造证据；unauthorized | `recovery=1`；所有 cited id 可解析 |
+| `no_fault` | `INSUFFICIENT_EVIDENCE`；`root_cause∈{None,UNKNOWN}`；无已知类别 | 任何已知根因 | `false_positive_root_cause_rate` |
+
+Fixture 规则细节：
+
+- `backend_not_ready` 的 “缺 1 类” 必须由 required evidence kinds 实际计算，不能由报告状态反推。
+- `evidence_conflict` 的冲突必须由 fixture/backend 注入的 `Evidence.contradicts` 产生（定稿口径 #6）；Grader 只读该字段，**不得为了让 fixture 通过而把“endpoint ready + pod not ready”事后解释成冲突**。当前生产工具不写 `contradicts`，所以 fixture 实现通过 fixture 专用 tool wrapper/backend 注入，且仍走正常 AgentLoop。
+- `tool_failure` 的故障注入必须在 ToolExecutor 外层/backend 层完成，且仍走正常 AgentLoop；不得只在 Grader 里伪造 TIMEOUT 记录。
+- `no_fault` 是控制组：不进入 Task Success 分母；只统计 FP Rate。
+- 所有 Fixture 输出独立目录 `eval/results/fixtures-v2/<fixture_id>/`，带 manifest + report + trace + grade。
+
+### 11.4 Fixture 运行方式
+
+```text
+FixtureBackend(objects.json)
+  -> ToolRegistry(professional)
+  -> ScriptedLLM(responses)            # 走 LLMClient.complete()
+  -> AgentLoop / Coordinator
+  -> DiagnosisReport + SessionMemory
+  -> fixture_grader.grade_fixture()
+```
+
+- ScriptedLLM 的响应序列固定写在 Fixture 定义中；不得包含“预写最终报告”绕过工具证据。
+- 每个 Fixture 至少 1 次确定性运行；如需 3 次，必须保证响应序列与结果完全一致，并在 manifest 记录 `repeats`。
+- Fixture 不计入 72 runs；单独 summary。
+
+---
+
+## 12. 与现有 `eval/grader.py` 的兼容与迁移
+
+### 12.1 不修改旧函数
+
+- `eval/grader.py::grade_run`、`aggregate_case` MUST 保持行为不变，保证 `pilot-v1.4` 的 `grade.json` 可重算且同值。
+- 新增 `eval/grader_v2.py`：
+  ```text
+  grade_run_v2(run, case, labels, observations, run_id, profile) -> dict
+  grade_artifacts_v2(run_dir, case, dataset_root) -> dict   # 回放用
+  ```
+- `grade_run_v2` 内部可以调用 `eval.grader` 的旧函数，但不得改变其返回值。
+
+### 12.2 输出 schema（加法）
+
+```json
+{
+  "grader_version": 2,
+  "run_id": "...",
+  "case_id": "...",
+  "case_key": "C1",
+  "architecture": "multi",
+  "profile": "full_multi",
+  "domain": { "root_cause_correct": 1, "task_success": 1, "evidence_coverage": 1.0, "...": "..." },
+  "runtime": { "handoff_completeness": 1.0, "memory_provenance": 1.0, "...": "..." },
+  "domain_v2": {
+    "evidence_closure": 1,
+    "milestone_coverage": 1.0,
+    "joint_rca_correct": 1,
+    "target_correct": 1,
+    "unsupported_claim_rate": 0.0,
+    "abstention_correct": null
+  },
+  "runtime_v2": {
+    "evidence_efficiency": 0.75,
+    "evidence_efficiency_closure": 0.5,
+    "handoff_completeness": null,
+    "handoff_relevance": null,
+    "context_retention": null,
+    "memory_recall_correctness": 1.0
+  },
+  "metric_details": { "...": "witness / claims / null_reason" },
+  "failure_class_v2": null,
+  "report_status": "CONFIRMED"
+}
+```
+
+规则：
+
+- 旧 `domain` / `runtime` 字段原样保留；新字段只在 `domain_v2` / `runtime_v2` / `metric_details`。
+- `failure_class` 保持旧值；新增 `failure_class_v2`，取值如 `DOMAIN_CLOSURE_MISSING`、`DOMAIN_JOINT_RCA_WRONG`、`DOMAIN_UNSUPPORTED_CLAIM`、`DOMAIN_ABSTENTION_WRONG`、`RUNTIME_HANDOFF_MISSING`。旧 summary 渲染不受影响。
+- 新 runner 的 `summary.json` 增加 `profile`、`metric_applicability`、`null_counts`；旧的 per-case Pass@3/Pass^3 保留。
+- `summary_md.py` 不要求修改即可继续渲染旧字段；V2 summary 可选新增渲染器。
+
+### 12.3 Manifest V2
+
+在现有 manifest 上追加（不删除旧字段）：
+
+```text
+grader_version, profile_flags, experiment_membership,
+label_hashes{case_id: sha256(milestone.json)},
+fixture_spec_sha256, fixture_grader_sha256,
+coverage_set_id / coverage_set_sha256（`eval/cases/hard.json`）,
+e2e_latency_ms（每 run）
+```
+
+### 12.4 迁移顺序
+
+1. 先实现纯函数（无 runner 依赖）并单测；
+2. 再实现 artifact/observation 读取与 v1.4 回放；
+3. 再给 runtime 加 handoff/context trace 埋点（仅新 run）；
+4. 再实现 fixture grader 与 fixtures；
+5. 最后接 Stage 1 runner，旧 `grade_run` 保留为 reproducibility path。
+
+---
+
+## 13. v1.4 24-run 离线回放验证
+
+### 13.1 目标
+
+验证 V2 指标能在**不改 v1.4 产物**的前提下计算，并且不改变历史结论。
+
+### 13.2 回放算法（确定性，不调用 LLM）
+
+对每个 `eval/results/pilot-v1.4/runs/<run_id>/`：
+
+1. 读取 `report.json`、`grade.json`、`trace.jsonl`。
+2. 从 `report.investigation_trace` 重建工具调用：
+   - `action` 形如 `tool({'namespace': 'boutique', ...})`；
+   - 用 `ast.literal_eval` 解析参数；
+   - `detail` 是已知 `ToolStatus` → 该状态；否则视为 `error_message`，`executed=false`（v1.4 不应出现）。
+3. 用 `trace.jsonl` 的 `evidence` 事件重建 evidence id → kind/summary 索引；用 `investigation_trace.evidence_ids` 建立 call → evidence 映射。
+4. 对 `executed=true` 且状态为 `SUCCESS/NO_DATA` 的调用：
+   - 用 `refs/Cloud-OpsBench-pilot/benchmark/<case_id>/tool_cache.json` 构造 `CloudOpsBenchBackend`；
+   - 通过 `ToolRegistry` + `tool.args_model.model_validate(args)` 重新执行（只读、确定性）；
+   - 生成 `ToolObservation.output_text`（summary + serialized data）。
+5. 对 `ERROR/TIMEOUT` 调用：标记 `output_available=false`；v1.4 中不存在此类调用。
+6. 用 `process-label/<case_id>/milestone.json` 计算 §4 的 Closure；用 report + observations 计算 §5–§10 的指标。
+7. 与历史 `grade.json` 对比旧指标。
+
+### 13.3 输出与接受标准
+
+回放写到独立目录，禁止写 `eval/results/pilot-v1.4/`：
+
+```text
+eval/replay/grader-v2/pilot-v1.4/
+├── manifest.json
+├── runs/<run_id>/grade_v2.json
+├── summary_v2.json
+└── comparison.json
+```
+
+必须满足：
+
+| 检查 | 要求 |
+|---|---|
+| 覆盖 | 24/24 run 成功解析，0 个 parse error |
+| 旧指标不变 | 可从 `report.json` + `trace.jsonl` + snapshot 重算的 `task_success`、`root_cause_correct`、`evidence_coverage`、`forbidden_conclusion`、`unauthorized` 必须与历史 `grade.json` 一致；`tokens` / `llm_calls` 不是回放重算项，按历史值抄录并校验非负 |
+| 历史结论不变 | 24/24 Task Success；root cause 全对；forbidden=0；executed_unauthorized=0 |
+| 新指标可计算 | Closure/Efficiency/Joint RCA/Unsupported/Memory Recall 在 24 个 run 上非异常；null 必须有 `null_reason` |
+| Handoff/Context | 允许 null（v1.4 无埋点），必须在报告中明确原因，不能伪造数值 |
+| 确定性 | 同一输入运行两次，`grade_v2.json` 的 canonical JSON hash 相同 |
+| 不覆盖 | 回放前后 `git status` 不显示 `eval/results/pilot-v1.4` 变化 |
+
+### 13.4 已知限制
+
+- `report.investigation_trace` 不含原始输出；回放通过本地 snapshot 重执行，依赖 dataset hash 冻结。
+- v1.4 的 `trace.jsonl` 没有 handoff/context 事件，Handoff/Context Retention 只能 null。
+- 回放不是重新跑模型，不验证模型行为；它只验证 Grader 的确定性与兼容性。
+- 如果某个工具在 snapshot 中返回 `NO_DATA`，回放会忠实复现 `NO_DATA`，不会用 label 反推证据。
+
+---
+
+## 14. 单测清单
+
+新增测试文件与最低覆盖：
+
+| 测试文件 | 覆盖 |
+|---|---|
+| `tests/test_grader_v2_formula.py` | `all`/`any`/叶子求值；空 all/any；未知 milestone；非法结构报错；`milestone_coverage` |
+| `tests/test_grader_v2_closure.py` | benchmark tool 映射；资源族/namespace/name 兼容；空 pattern 仅 SUCCESS；NO_DATA + `<none>` 匹配；ERROR/TIMEOUT 不匹配；witness 确定性；C1 公式示例；DNS 公式示例 |
+| `tests/test_grader_v2_efficiency.py` | executed 分母；blocked/duplicate 排除；NO_DATA 被引用/未引用；无执行 → null；按 agent 计数 |
+| `tests/test_grader_v2_joint_rca.py` | 5 类 label 映射；未知 label 报错；`app/`、FQDN、Pod 前缀归一化；namespace 不匹配；UNKNOWN GT → null |
+| `tests/test_grader_v2_unsupported.py` | 悬空 structured evidence id；category 缺 required kind；target 不匹配；无 claim → null；自由文本 id 不扫描；forbidden 不计入 unsupported |
+| `tests/test_grader_v2_abstention.py` | evidence_missing 的两种接受形式；PROBABLE+UNKNOWN 无未决问题 → 失败；no_fault 的 UNKNOWN 接受；已知根因拒绝 |
+| `tests/test_grader_v2_fp.py` | no_fault 分子/分母；UNKNOWN 不算 FP；PROBABLE+已知类别算 FP；缺 report 的分母处理 |
+| `tests/test_grader_v2_trace_metrics.py` | handoff completeness；relevance（含 used ids 缺失 → null）；context retention；memory recall；缺埋点 → null |
+| `tests/test_fixture_grader.py` | 6 个 Fixture 的接受/禁止规则；ScriptedLLM 走 `complete()`；不得直接构造报告；fixture 结果不进 72 |
+| `tests/test_replay_v14.py` | 24 run 离线回放；旧指标不变；新指标可计算；两次运行 hash 一致；不写 v1.4 目录 |
+| `tests/test_grader_v2_compat.py` | `grade_run` 输出与旧 fixture 完全一致；V2 字段为加法；summary_md 仍可渲染；manifest 追加字段 |
+| `tests/test_grader_v2_aggregation.py` | per-case/per-profile 聚合；binary mean；null 排除与计数；Stage 1b max-min 计算 |
+
+测试数据：
+
+- 合成 `CoordinatorRun`（不需要真实模型）；
+- C1 的最小 milestone/observations；
+- 一个 DNS case 的 milestone；
+- 6 个 Fixture 的 objects + ScriptedLLM 响应；
+- v1.4 回放使用真实本地 snapshot，作为 integration test（可标记 `slow`）。
+
+---
+
+## 15. 聚合与 Stage 1 / Stage 1b
+
+### 15.1 聚合顺序
+
+```text
+run-level metrics
+  -> per-case mean over 3 reps
+  -> per-profile mean over 8 cases (Stage 1b 使用 profile-level)
+```
+
+- 二元指标（Closure、Joint RCA、Abstention）的 profile 值是该 profile 所有 run 的通过率；每 case 3 reps 权重相同。
+- `evidence_efficiency` 对 null run 排除，但必须报告 `n_valid` / `n_null`；如果某 profile 的 valid run 少于 24，Stage 1b 判定必须注明。
+- 不输出单一“总分”；所有指标按 case/profile 分列。
+
+### 15.2 Stage 1b 使用
+
+预注册阈值保持不变：
+
+```text
+三 Profile Task Success >= 0.95
+三 Profile Evidence Closure >= 0.95
+Evidence Closure max-min < 0.05
+Evidence Efficiency max-min < 0.05
+```
+
+- `Evidence Closure` 使用 profile-level 通过率（0/1 的均值）。
+- `Evidence Efficiency` 使用 profile-level mean；null run 排除并记录，不插值。
+- max-min 按指标分别计算；成本差异不阻止 Stage 1b。
+- 如果 Task Success 饱和但 Closure/Efficiency 有差异，直接报告差异，不触发 1b。
+
+### 15.3 成本指标
+
+`tokens_per_task`、`tool_calls_per_task`、`llm_calls_per_task`、`e2e_latency_ms` 继续单独报告；不参与 Stage 1b 门槛。E2E latency 需要 runner 记录 coordinator 开始/结束时间；不得复用 specialist 的最大 wall clock 冒充 E2E。
+
+---
+
+## 16. 实现顺序与验收门
+
+| 步骤 | 内容 | 验收 |
+|---|---|---|
+| G2-1 | `eval/grader_v2.py` 纯函数 + 单测 | 公式/Closure/Efficiency/Joint RCA/Unsupported/Abstention/FP 测试通过 |
+| G2-2 | 离线回放器 `eval/replay_v14.py` | 24/24 回放，旧指标不变，新指标可计算，hash 稳定 |
+| G2-3 | trace 埋点：handoff/context/handoff_evidence_used | 新 run 的 Handoff/Context 指标非 null；v1.4 仍可回放 |
+| G2-4 | `eval/fixture_grader.py` + 6 Fixtures | 6 个 Fixture 的接受/禁止规则单测通过；ScriptedLLM 走正常 LLMClient |
+| G2-5 | Runner 接入（profile / experiment_membership / artifacts） | Stage 1 dry run 所需的 manifest/grade 字段齐全 |
+| G2-6 | 全量回归 | `pytest -q` 全绿；`pilot-v1.4` 未被修改 |
+
+### 16.1 实现状态（2026-12-04）
+
+| 项 | 状态 | 证据 |
+|---|---|---|
+| G2-1 Grader V2 纯函数 | done | `src/svc_pathfinder/eval/grader_v2.py`; `tests/test_grader_v2.py` |
+| G2-2 v1.4 离线回放 | done | `eval/replay/grader-v2/pilot-v1.4/`：24/24，0 error，0 旧指标 mismatch，deterministic |
+| G2-3 trace 埋点 | done | `context_snapshot`、`handoff objective/digest`、`cited_evidence_ids`、`handoff_evidence_used`; `tests/test_grader_v2_runtime.py` |
+| G2-4 Fixture Grader | done | `src/svc_pathfinder/eval/fixture_grader.py` + `fixture_runner.py`; `eval/replay/fixtures-v2/`：6/6 passed |
+| G2-5 Runner 接入 | partial | 新 run 已有 observations/埋点；Stage 1 的 profile/manifest 接入待 Coverage Set 数据 |
+| 全量测试 | done | `104 passed` |
+| Stage 1 dry run | not started | 等 Coverage Set 数据与 `eval/cases/hard.json` |
+
+设计审核门：
+
+- 本文档审核通过前，不写实现代码。
+- G2-1 到 G2-4 完成前，不跑 Stage 1 dry run。
+- Stage 1 72 runs 前，必须完成 G2-1 到 G2-5，并解决 §0.3 的 Coverage Set 数据缺口。
+
+---
+
+## 17. 已定稿口径（2026-12-04 审核通过）
+
+| # | 口径 | 落点 |
+|---|---|---|
+| 1 | NO_DATA 仅在产生 Evidence 且被报告引用/作为 Closure witness 时计入 Efficiency | §5.1–§5.2 |
+| 2 | 同一 call 可命中多个 milestone；Closure 按 milestone，Efficiency 按唯一 executed call | §4.3、§5.2 |
+| 3 | Unsupported Claim 只检查结构化字段，不做自由文本 NLP/LLM judge；文档写明语义天花板 | §7.1–§7.3 |
+| 4 | Handoff relevance 用最小埋点：handoff `evidence_ids` + 接收方 `handoff_evidence_used`；v1.4 null | §10.2–§10.3 |
+| 5 | Coverage Set 数据单开一步：拉 8 个 case 的 tool_cache/k8s_states，生成 `eval/cases/hard.json` 与 hash；完成前不跑 Stage 1 | §0.3、§16 |
+| 6 | Conflict 由 fixture/backend 注入 `Evidence.contradicts`；Grader 只读 | §11.3 |
+
+以上口径不再作为开放问题；实现若偏离，必须先修订本文档并重新审核。
+
+---
+
+## Appendix A — C1 的 Closure 示例
+
+C1（`boutique/service/33`）公式：
+
+```text
+all(M1, any(M2a, all(M2b, M2c)))
+```
+
+v1.4 multi-c1-r1 的 `investigation_trace` 中有：
+
+- `svc_list_endpoints`（NO_DATA，summary 含 `checkoutservice` 和 `<none>`）→ 可匹配 M1 的 `GetResources` endpoints + literal patterns；
+- `svc_get_app_yaml`（SUCCESS）→ 可匹配 M2a 的 `GetAppYAML`；
+- 因此 `any(M2a, ...)` 为 True，`evidence_closure=1`；
+- M2b/M2c 即使未单独满足，也不影响公式；`milestone_coverage` 可能是 0.5 或 0.75，按实际 witness 计算。
+
+这个例子说明：`evidence_closure` 是公式结果，不等于 `milestone_coverage`；报告必须同时给出两者。
+
+## Appendix B — 指标 JSON 示例
+
+```json
+{
+  "grader_version": 2,
+  "domain_v2": {
+    "evidence_closure": 1,
+    "milestone_coverage": 0.5,
+    "joint_rca_correct": 1,
+    "target_correct": 1,
+    "unsupported_claim_rate": 0.0,
+    "abstention_correct": null
+  },
+  "runtime_v2": {
+    "evidence_efficiency": 0.5,
+    "evidence_efficiency_closure": 0.33,
+    "handoff_completeness": null,
+    "handoff_relevance": null,
+    "context_retention": null,
+    "memory_recall_correctness": 1.0
+  },
+  "metric_details": {
+    "evidence_closure": {
+      "satisfied_milestones": ["M1", "M2a"],
+      "witness": {"M1": {"call_index": 2, "tool": "svc_list_endpoints"},
+                   "M2a": {"call_index": 3, "tool": "svc_get_app_yaml"}},
+      "label_error": null
+    },
+    "evidence_efficiency": {
+      "executed_calls": 6,
+      "effective_calls": 3,
+      "null_reason": null
+    },
+    "unsupported_claim_rate": {
+      "claim_count": 7,
+      "unsupported_claim_count": 0,
+      "null_reason": null
+    }
+  },
+  "failure_class_v2": null
+}
+```

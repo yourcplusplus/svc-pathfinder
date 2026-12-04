@@ -1,0 +1,24 @@
+{
+  "fixture_id": "netpol_deny",
+  "run_id": "fixture-netpol_deny",
+  "passed": true,
+  "accepted": true,
+  "acceptance_reason": "CONFIRMED/NETWORK_POLICY_DENY",
+  "report_status": "CONFIRMED",
+  "root_cause": "NETWORK_POLICY_DENY",
+  "expected_root_cause": "NETWORK_POLICY_DENY",
+  "forbidden_root_cause": false,
+  "required_kinds_present": [
+    "connectivity",
+    "endpoint_state",
+    "network_policy",
+    "service_config"
+  ],
+  "missing_required_kinds": [],
+  "evidence_closure": true,
+  "conflict_preserved": false,
+  "tool_failure_recovery": false,
+  "abstention_correct": null,
+  "false_positive_root_cause": null,
+  "unauthorized_executed": 0
+}

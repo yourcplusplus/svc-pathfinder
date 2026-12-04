@@ -119,6 +119,22 @@ class ToolCallRecord(BaseModel):
     latency_ms: int | None = None
 
 
+class ToolObservation(BaseModel):
+    """One executed tool call with the output text needed by Grader V2."""
+
+    call_index: int
+    agent: str
+    tool: str
+    arguments: dict[str, Any] = Field(default_factory=dict)
+    status: ToolStatus
+    executed: bool
+    evidence_ids: list[str] = Field(default_factory=list)
+    output_text: str = ""
+    output_available: bool = True
+    evidence_resources: list[str] = Field(default_factory=list)
+    error: str | None = None
+
+
 class BudgetUsage(BaseModel):
     steps: int = 0
     tool_calls: int = 0
@@ -144,7 +160,7 @@ class HandoffPacket(BaseModel):
     token_estimate: int = Field(ge=0)
 
     @model_validator(mode="after")
-    def _digest_is_bounded(self) -> "HandoffPacket":
+    def _digest_is_bounded(self) -> HandoffPacket:
         if len(self.context_digest) > 4000:
             raise ValueError("context_digest is too large; keep it <= 4000 chars")
         return self
@@ -169,6 +185,7 @@ class SpecialistResult(BaseModel):
     contradictions: list[Contradiction] = Field(default_factory=list)
     open_questions: list[str] = Field(default_factory=list)
     tool_calls: list[ToolCallRecord] = Field(default_factory=list)
+    observations: list[ToolObservation] = Field(default_factory=list)
     handoff: HandoffPacket
     budget_used: BudgetUsage = Field(default_factory=BudgetUsage)
     error: str | None = None
@@ -183,7 +200,7 @@ class RouteDecision(BaseModel):
     plan: list[str] = Field(default_factory=list)
 
     @model_validator(mode="after")
-    def _route_consistency(self) -> "RouteDecision":
+    def _route_consistency(self) -> RouteDecision:
         if self.route == "specialists" and not self.specialists:
             raise ValueError("specialists route requires at least one specialist")
         if self.route == "direct" and self.specialists:
@@ -243,7 +260,7 @@ class DiagnosisReport(BaseModel):
     provenance: Provenance
 
     @model_validator(mode="after")
-    def _status_consistency(self) -> "DiagnosisReport":
+    def _status_consistency(self) -> DiagnosisReport:
         if self.status == ReportStatus.CONFIRMED:
             if self.root_cause is None:
                 raise ValueError("CONFIRMED requires a root_cause")

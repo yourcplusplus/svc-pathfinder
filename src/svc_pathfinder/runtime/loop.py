@@ -29,12 +29,13 @@ from svc_pathfinder.runtime.profiles import Profile
 from svc_pathfinder.runtime.schema import (
     AgentStatus,
     Contradiction,
-    Evidence,
     Finding,
     RootCauseCategory,
     SpecialistResult,
     SpecialistTask,
     ToolCallRecord,
+    ToolObservation,
+    ToolStatus,
 )
 from svc_pathfinder.tools.contracts import DiagnosticBackend
 from svc_pathfinder.tools.registry import ToolRegistry
@@ -107,8 +108,7 @@ def _strip_fences(text: str) -> str:
     clean = text.strip()
     if clean.startswith("```"):
         clean = clean.split("```")[1]
-        if clean.startswith("json"):
-            clean = clean[4:]
+        clean = clean.removeprefix("json")
     return clean.strip()
 
 
@@ -182,6 +182,7 @@ class AgentLoop:
         working = WorkingMemory(objective=task.symptom)
         history: list[dict[str, Any]] = []
         tool_records: list[ToolCallRecord] = []
+        observations: list[ToolObservation] = []
         final: SpecialistFinal | None = None
         error: str | None = None
         snapshots = 0
@@ -215,6 +216,28 @@ class AgentLoop:
                 ),
             )
             snapshots += 1
+            snapshot = bundle.snapshot
+            self.session.append(
+                "context_snapshot",
+                spec.name,
+                {
+                    "step": step,
+                    "layers": snapshot.layers,
+                    "total_tokens": snapshot.total_tokens,
+                    "kept_evidence_ids": snapshot.kept_evidence_ids,
+                    "dropped_messages": snapshot.dropped_messages,
+                    "compacted": snapshot.compacted,
+                    "digest_hash": snapshot.digest_hash,
+                    "working_memory_evidence_ids": (
+                        list(working.evidence_ids)
+                        if self.profile is not None
+                        and self.profile.memory_mode == "digest"
+                        else []
+                    ),
+                    "history_tail_len": len(history),
+                },
+                evidence_ids=snapshot.kept_evidence_ids,
+            )
             tool_choice = "none" if force_final or step == budget.max_steps - 1 else "auto"
             tools = self.registry.schemas(spec.allowed_tools) if tool_choice == "auto" else []
             try:
@@ -281,6 +304,38 @@ class AgentLoop:
                     store.add(execution.evidence)
                     working.add_evidence(execution.evidence.id)
                     self.session.add_evidence(execution.evidence)
+                output_text = ""
+                if execution.result is not None and execution.result.status in {
+                    ToolStatus.SUCCESS,
+                    ToolStatus.NO_DATA,
+                }:
+                    output_text = json.dumps(
+                        {
+                            "summary": execution.result.summary,
+                            "data": execution.result.data,
+                        },
+                        ensure_ascii=False,
+                        default=str,
+                        sort_keys=True,
+                    )[:200_000]
+                observations.append(
+                    ToolObservation(
+                        call_index=len(observations) + 1,
+                        agent=spec.name,
+                        tool=call.name,
+                        arguments=call.arguments,
+                        status=execution.record.status,
+                        executed=execution.record.executed,
+                        evidence_ids=list(execution.record.evidence_ids),
+                        output_text=output_text,
+                        output_available=bool(output_text),
+                        evidence_resources=(
+                            [execution.evidence.resource.name]
+                            if execution.evidence is not None
+                            else []
+                        ),
+                    )
+                )
                 history.append(
                     {
                         "role": "tool",
@@ -355,9 +410,16 @@ class AgentLoop:
             contradictions=contradiction_objects,
             open_questions=open_questions,
             tool_calls=tool_records,
+            observations=observations,
             handoff=handoff,
             budget_used=budget.snapshot(),
             error=error,
+        )
+        cited_evidence_ids = sorted(
+            {evidence_id for finding in findings for evidence_id in finding.evidence_ids}
+        )
+        handoff_evidence_used = sorted(
+            set(cited_evidence_ids) & set(task.handoff.evidence_ids)
         )
         self.session.append(
             "run_end",
@@ -368,6 +430,8 @@ class AgentLoop:
                 "tool_calls": len(tool_records),
                 "error": error,
                 "context_snapshots": snapshots,
+                "cited_evidence_ids": cited_evidence_ids,
+                "handoff_evidence_used": handoff_evidence_used,
             },
             evidence_ids=store.ids(),
         )

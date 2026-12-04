@@ -1,0 +1,91 @@
+{
+  "incident_id": "fixture/tool_failure",
+  "status": "PROBABLE",
+  "incident_summary": "checkout cannot reach payments (target Service/payments)",
+  "root_cause": {
+    "category": "DNS_RESOLUTION_FAILURE",
+    "target": {
+      "kind": "Service",
+      "namespace": "shop",
+      "name": "payments"
+    },
+    "explanation": "DNS assessment is DNS_MISCONFIGURED; dnsConfig overrides cluster DNS and TCP fails."
+  },
+  "supporting_evidence": [
+    {
+      "evidence_id": "ev-single_agent-003",
+      "summary": "DNS assessment payments-1 -> payments: DNS_MISCONFIGURED; dnsPolicy=None nameservers=['10.255.10.254'] overrides cluster DNS; TCP payments:8080 is failed; logs contain ['could not resolve', 'nacos', 'client not connected']"
+    }
+  ],
+  "conflicting_evidence": [],
+  "confidence": 0.7,
+  "confidence_rationale": "supported by evidence but not fully confirmed: missing required evidence kinds: pod_state",
+  "unresolved_questions": [
+    "Pod DNS config and logs timed out; one check is missing.",
+    "missing required evidence kinds: pod_state"
+  ],
+  "analyst_notes": [],
+  "recommended_actions": [
+    {
+      "action": "Check the Pod dnsPolicy and dnsConfig nameservers",
+      "rationale": "read-only",
+      "read_only": true
+    },
+    {
+      "action": "Restore the intended DNS configuration (manual change)",
+      "rationale": "only after confirming the resolver",
+      "read_only": true
+    }
+  ],
+  "investigation_trace": [
+    {
+      "seq": 1,
+      "agent": "single_agent",
+      "action": "svc_get_service({'namespace': 'shop', 'name': 'payments'})",
+      "detail": "SUCCESS",
+      "evidence_ids": [
+        "ev-single_agent-001"
+      ]
+    },
+    {
+      "seq": 2,
+      "agent": "single_agent",
+      "action": "svc_list_endpoints({'namespace': 'shop', 'service': 'payments'})",
+      "detail": "SUCCESS",
+      "evidence_ids": [
+        "ev-single_agent-002"
+      ]
+    },
+    {
+      "seq": 3,
+      "agent": "single_agent",
+      "action": "net_assess_dns({'namespace': 'shop', 'workload': 'payments-1', 'host': 'payments', 'port': 8080, 'from_pod': 'checkout-1'})",
+      "detail": "SUCCESS",
+      "evidence_ids": [
+        "ev-single_agent-003"
+      ]
+    },
+    {
+      "seq": 4,
+      "agent": "single_agent",
+      "action": "net_get_dns_config({'namespace': 'shop', 'name': 'payments-1'})",
+      "detail": "fixture-injected timeout",
+      "evidence_ids": []
+    },
+    {
+      "seq": 5,
+      "agent": "single_agent",
+      "action": "wl_get_logs({'namespace': 'shop', 'pod': 'payments-1'})",
+      "detail": "fixture-injected timeout",
+      "evidence_ids": []
+    }
+  ],
+  "provenance": {
+    "case_id": "fixture/tool_failure",
+    "run_id": "fixture-tool_failure",
+    "tool_backend": "fixture",
+    "model_id": "scripted",
+    "prompt_hashes": {},
+    "dataset_commit": null
+  }
+}

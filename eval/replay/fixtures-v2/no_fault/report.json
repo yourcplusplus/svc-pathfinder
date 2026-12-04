@@ -1,0 +1,71 @@
+{
+  "incident_id": "fixture/no_fault",
+  "status": "INSUFFICIENT_EVIDENCE",
+  "incident_summary": "checkout cannot reach payments (target Service/payments)",
+  "root_cause": null,
+  "supporting_evidence": [],
+  "conflicting_evidence": [],
+  "confidence": 0.2,
+  "confidence_rationale": "no root-cause claim is justified by the collected evidence",
+  "unresolved_questions": [
+    "All Service, backend, DNS, and policy checks are clean.",
+    "no specialist produced a root-cause finding"
+  ],
+  "analyst_notes": [],
+  "recommended_actions": [],
+  "investigation_trace": [
+    {
+      "seq": 1,
+      "agent": "single_agent",
+      "action": "svc_get_service({'namespace': 'shop', 'name': 'payments'})",
+      "detail": "SUCCESS",
+      "evidence_ids": [
+        "ev-single_agent-001"
+      ]
+    },
+    {
+      "seq": 2,
+      "agent": "single_agent",
+      "action": "svc_list_endpoints({'namespace': 'shop', 'service': 'payments'})",
+      "detail": "SUCCESS",
+      "evidence_ids": [
+        "ev-single_agent-002"
+      ]
+    },
+    {
+      "seq": 3,
+      "agent": "single_agent",
+      "action": "wl_get_pod({'namespace': 'shop', 'name': 'payments-1'})",
+      "detail": "SUCCESS",
+      "evidence_ids": [
+        "ev-single_agent-003"
+      ]
+    },
+    {
+      "seq": 4,
+      "agent": "single_agent",
+      "action": "net_check_tcp({'namespace': 'shop', 'from_pod': 'checkout-1', 'host': 'payments', 'port': 8080})",
+      "detail": "SUCCESS",
+      "evidence_ids": [
+        "ev-single_agent-004"
+      ]
+    },
+    {
+      "seq": 5,
+      "agent": "single_agent",
+      "action": "net_get_network_policies({'namespace': 'shop'})",
+      "detail": "NO_DATA",
+      "evidence_ids": [
+        "ev-single_agent-005"
+      ]
+    }
+  ],
+  "provenance": {
+    "case_id": "fixture/no_fault",
+    "run_id": "fixture-no_fault",
+    "tool_backend": "fixture",
+    "model_id": "scripted",
+    "prompt_hashes": {},
+    "dataset_commit": null
+  }
+}

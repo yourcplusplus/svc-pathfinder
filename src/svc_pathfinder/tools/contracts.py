@@ -12,7 +12,13 @@ from typing import Any, ClassVar, Protocol, runtime_checkable
 
 from pydantic import BaseModel, Field
 
-from svc_pathfinder.runtime.schema import EvidenceKind, ResourceRef, ToolStatus, TrustLevel
+from svc_pathfinder.runtime.schema import (
+    EvidenceKind,
+    ResourceRef,
+    RootCauseCategory,
+    ToolStatus,
+    TrustLevel,
+)
 
 
 class ToolResult(BaseModel):
@@ -27,6 +33,7 @@ class ToolResult(BaseModel):
     error_message: str | None = None
     artifact_ref: str | None = None
     artifact_sha256: str | None = None
+    contradicts: list[RootCauseCategory] = Field(default_factory=list)
 
     @property
     def ok(self) -> bool:

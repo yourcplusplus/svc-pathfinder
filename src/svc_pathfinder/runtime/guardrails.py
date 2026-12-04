@@ -9,7 +9,7 @@ from __future__ import annotations
 import asyncio
 import json
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from enum import StrEnum
 from typing import Any
 
@@ -24,7 +24,7 @@ from svc_pathfinder.runtime.schema import (
     ToolStatus,
     TrustLevel,
 )
-from svc_pathfinder.tools.contracts import DiagnosticTool, DiagnosticBackend, ToolArgs, ToolResult
+from svc_pathfinder.tools.contracts import DiagnosticBackend, DiagnosticTool, ToolArgs, ToolResult
 from svc_pathfinder.tools.registry import ToolRegistry
 
 
@@ -390,6 +390,7 @@ class ToolExecutor:
             if result.status == ToolStatus.SUCCESS
             else TrustLevel.DERIVED,
             summary=result.summary,
+            contradicts=list(result.contradicts),
             artifact_ref=result.artifact_ref,
             payload_digest=result.artifact_sha256,
         )

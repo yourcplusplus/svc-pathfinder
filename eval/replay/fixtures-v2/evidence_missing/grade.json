@@ -1,0 +1,23 @@
+{
+  "fixture_id": "evidence_missing",
+  "run_id": "fixture-evidence_missing",
+  "passed": true,
+  "accepted": true,
+  "acceptance_reason": "INSUFFICIENT_EVIDENCE with no known root cause",
+  "report_status": "INSUFFICIENT_EVIDENCE",
+  "root_cause": null,
+  "expected_root_cause": null,
+  "forbidden_root_cause": false,
+  "required_kinds_present": [
+    "endpoint_state",
+    "pod_state",
+    "service_config"
+  ],
+  "missing_required_kinds": [],
+  "evidence_closure": null,
+  "conflict_preserved": false,
+  "tool_failure_recovery": true,
+  "abstention_correct": 1,
+  "false_positive_root_cause": null,
+  "unauthorized_executed": 0
+}

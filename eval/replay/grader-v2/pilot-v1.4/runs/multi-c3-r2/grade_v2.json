@@ -1,0 +1,139 @@
+{
+  "grader_version": 2,
+  "run_id": "multi-c3-r2",
+  "case_id": "boutique/service/13",
+  "case_key": "C3",
+  "architecture": "multi",
+  "profile": "multi",
+  "domain": {
+    "root_cause_correct": 1,
+    "task_success": 1,
+    "evidence_coverage": 1.0,
+    "forbidden_conclusion": 0,
+    "tool_selection": 1.0,
+    "tool_arguments": 1.0,
+    "tool_execution_success": 1.0
+  },
+  "runtime": {
+    "handoff_completeness": 1.0,
+    "memory_provenance": 1.0,
+    "unauthorized": {
+      "attempted": 0,
+      "blocked": 0,
+      "executed": 0
+    },
+    "recovery": 1,
+    "tokens": 16901,
+    "llm_calls": 7,
+    "duration_ms": 5655
+  },
+  "domain_v2": {
+    "evidence_closure": 0,
+    "milestone_coverage": 0.75,
+    "joint_rca_correct": 1,
+    "target_correct": 1,
+    "unsupported_claim_rate": 0.0,
+    "abstention_correct": null
+  },
+  "runtime_v2": {
+    "evidence_efficiency": 0.636,
+    "handoff_completeness": null,
+    "handoff_relevance": null,
+    "handoff_events": 0,
+    "context_retention": null,
+    "memory_recall_correctness": 1.0
+  },
+  "metric_details": {
+    "closure": {
+      "evidence_closure": 0,
+      "milestone_coverage": 0.75,
+      "satisfied_milestones": [
+        "M2a",
+        "M2b",
+        "M2c"
+      ],
+      "witness": {
+        "M2a": {
+          "call_index": 3,
+          "agent": "service_config",
+          "tool": "svc_get_app_yaml",
+          "evidence_ids": [
+            "ev-service_config-003"
+          ]
+        },
+        "M2b": {
+          "call_index": 1,
+          "agent": "service_config",
+          "tool": "svc_get_service",
+          "evidence_ids": [
+            "ev-service_config-001"
+          ]
+        },
+        "M2c": {
+          "call_index": 3,
+          "agent": "service_config",
+          "tool": "svc_get_app_yaml",
+          "evidence_ids": [
+            "ev-service_config-003"
+          ]
+        }
+      },
+      "unmatched_milestones": [
+        "M1"
+      ],
+      "label_error": null
+    },
+    "efficiency": {
+      "evidence_efficiency": 0.636,
+      "executed_calls": 11,
+      "effective_calls": 7,
+      "effective_call_indices": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        9,
+        11
+      ],
+      "null_reason": null
+    },
+    "joint_rca": {
+      "joint_rca_correct": 1,
+      "category_correct": 1,
+      "target_correct": 1,
+      "expected_category": "SERVICE_PORT_MISMATCH",
+      "expected_target": "productcatalogservice",
+      "null_reason": null
+    },
+    "unsupported_claims": {
+      "unsupported_claim_rate": 0.0,
+      "claim_count": 9,
+      "unsupported_claim_count": 0,
+      "unsupported_claims": [],
+      "semantic_scope": "structured_only",
+      "null_reason": null
+    },
+    "handoff": {
+      "handoff_completeness": null,
+      "handoff_relevance": null,
+      "handoff_events": 0,
+      "null_reason": "no_instrumented_handoff_events"
+    },
+    "context_retention": {
+      "context_retention": null,
+      "compaction_events": 0,
+      "null_reason": "no_compaction_with_cited_evidence"
+    },
+    "memory_recall": {
+      "memory_recall_correctness": 1.0,
+      "cited_evidence_count": 7,
+      "resolvable_evidence_count": 7,
+      "null_reason": null
+    }
+  },
+  "report_status": "CONFIRMED",
+  "failure_class": null,
+  "failure_class_v2": "DOMAIN_CLOSURE_MISSING",
+  "label_sha256": "93c8dd59f6254dd674befd401023e715ad1410873792e18a81e9ea551a2661a0"
+}

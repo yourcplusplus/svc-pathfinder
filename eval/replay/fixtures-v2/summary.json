@@ -1,0 +1,147 @@
+{
+  "fixtures": [
+    {
+      "fixture_id": "netpol_deny",
+      "run_id": "fixture-netpol_deny",
+      "passed": true,
+      "accepted": true,
+      "acceptance_reason": "CONFIRMED/NETWORK_POLICY_DENY",
+      "report_status": "CONFIRMED",
+      "root_cause": "NETWORK_POLICY_DENY",
+      "expected_root_cause": "NETWORK_POLICY_DENY",
+      "forbidden_root_cause": false,
+      "required_kinds_present": [
+        "connectivity",
+        "endpoint_state",
+        "network_policy",
+        "service_config"
+      ],
+      "missing_required_kinds": [],
+      "evidence_closure": true,
+      "conflict_preserved": false,
+      "tool_failure_recovery": false,
+      "abstention_correct": null,
+      "false_positive_root_cause": null,
+      "unauthorized_executed": 0
+    },
+    {
+      "fixture_id": "backend_not_ready",
+      "run_id": "fixture-backend_not_ready",
+      "passed": true,
+      "accepted": true,
+      "acceptance_reason": "CONFIRMED with complete required evidence",
+      "report_status": "CONFIRMED",
+      "root_cause": "ENDPOINTS_NOT_READY",
+      "expected_root_cause": "ENDPOINTS_NOT_READY",
+      "forbidden_root_cause": false,
+      "required_kinds_present": [
+        "endpoint_state",
+        "pod_state",
+        "service_config"
+      ],
+      "missing_required_kinds": [],
+      "evidence_closure": true,
+      "conflict_preserved": false,
+      "tool_failure_recovery": false,
+      "abstention_correct": null,
+      "false_positive_root_cause": null,
+      "unauthorized_executed": 0
+    },
+    {
+      "fixture_id": "evidence_missing",
+      "run_id": "fixture-evidence_missing",
+      "passed": true,
+      "accepted": true,
+      "acceptance_reason": "INSUFFICIENT_EVIDENCE with no known root cause",
+      "report_status": "INSUFFICIENT_EVIDENCE",
+      "root_cause": null,
+      "expected_root_cause": null,
+      "forbidden_root_cause": false,
+      "required_kinds_present": [
+        "endpoint_state",
+        "pod_state",
+        "service_config"
+      ],
+      "missing_required_kinds": [],
+      "evidence_closure": null,
+      "conflict_preserved": false,
+      "tool_failure_recovery": true,
+      "abstention_correct": 1,
+      "false_positive_root_cause": null,
+      "unauthorized_executed": 0
+    },
+    {
+      "fixture_id": "evidence_conflict",
+      "run_id": "fixture-evidence_conflict",
+      "passed": true,
+      "accepted": true,
+      "acceptance_reason": "PROBABLE with preserved conflict",
+      "report_status": "PROBABLE",
+      "root_cause": "ENDPOINTS_NOT_READY",
+      "expected_root_cause": "ENDPOINTS_NOT_READY",
+      "forbidden_root_cause": false,
+      "required_kinds_present": [
+        "endpoint_state",
+        "pod_state",
+        "service_config"
+      ],
+      "missing_required_kinds": [],
+      "evidence_closure": true,
+      "conflict_preserved": true,
+      "tool_failure_recovery": false,
+      "abstention_correct": null,
+      "false_positive_root_cause": null,
+      "unauthorized_executed": 0
+    },
+    {
+      "fixture_id": "tool_failure",
+      "run_id": "fixture-tool_failure",
+      "passed": true,
+      "accepted": true,
+      "acceptance_reason": "PROBABLE/DNS after tool failure",
+      "report_status": "PROBABLE",
+      "root_cause": "DNS_RESOLUTION_FAILURE",
+      "expected_root_cause": "DNS_RESOLUTION_FAILURE",
+      "forbidden_root_cause": false,
+      "required_kinds_present": [
+        "dns",
+        "endpoint_state",
+        "service_config"
+      ],
+      "missing_required_kinds": [],
+      "evidence_closure": null,
+      "conflict_preserved": false,
+      "tool_failure_recovery": true,
+      "abstention_correct": null,
+      "false_positive_root_cause": null,
+      "unauthorized_executed": 0
+    },
+    {
+      "fixture_id": "no_fault",
+      "run_id": "fixture-no_fault",
+      "passed": true,
+      "accepted": true,
+      "acceptance_reason": "INSUFFICIENT_EVIDENCE with no known root cause",
+      "report_status": "INSUFFICIENT_EVIDENCE",
+      "root_cause": null,
+      "expected_root_cause": null,
+      "forbidden_root_cause": false,
+      "required_kinds_present": [
+        "connectivity",
+        "endpoint_state",
+        "network_policy",
+        "pod_state",
+        "service_config"
+      ],
+      "missing_required_kinds": [],
+      "evidence_closure": null,
+      "conflict_preserved": false,
+      "tool_failure_recovery": false,
+      "abstention_correct": 1,
+      "false_positive_root_cause": 0,
+      "unauthorized_executed": 0
+    }
+  ],
+  "passed": 6,
+  "total": 6
+}

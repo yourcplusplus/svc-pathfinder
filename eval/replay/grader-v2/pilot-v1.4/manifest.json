@@ -1,0 +1,8 @@
+{
+  "experiment_id": "pilot-v1.4",
+  "source_results": "eval/results/pilot-v1.4",
+  "dataset_root": "/home/haoliang26/projects/refs/Cloud-OpsBench-pilot",
+  "case_manifest_sha256": "a19e47c30f140de99dbeeedb7961191c1f11d13d0282f64feb64c82e0ec83da8",
+  "grader_version": 2,
+  "runs": 24
+}

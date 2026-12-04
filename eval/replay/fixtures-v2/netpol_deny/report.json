@@ -1,0 +1,87 @@
+{
+  "incident_id": "fixture/netpol_deny",
+  "status": "CONFIRMED",
+  "incident_summary": "checkout cannot reach payments (target Service/payments)",
+  "root_cause": {
+    "category": "NETWORK_POLICY_DENY",
+    "target": {
+      "kind": "Service",
+      "namespace": "shop",
+      "name": "payments"
+    },
+    "explanation": "NetworkPolicy deny-payments selects app=payments and denies checkout-1."
+  },
+  "supporting_evidence": [
+    {
+      "evidence_id": "ev-single_agent-003",
+      "summary": "DENY: checkout-1 -> payments-1:8080/TCP; policy deny-payments selects the backend but no ingress rule allows the source"
+    },
+    {
+      "evidence_id": "ev-single_agent-004",
+      "summary": "TCP checkout-1 -> payments:8080: refused (3ms)"
+    }
+  ],
+  "conflicting_evidence": [],
+  "confidence": 0.9,
+  "confidence_rationale": "all required evidence kinds are present and no conflict remains",
+  "unresolved_questions": [],
+  "analyst_notes": [],
+  "recommended_actions": [
+    {
+      "action": "Review the NetworkPolicy that selects the backend Pod",
+      "rationale": "read-only",
+      "read_only": true
+    },
+    {
+      "action": "Adjust the ingress rule or the source labels (manual change)",
+      "rationale": "only after confirming the intended trust boundary",
+      "read_only": true
+    }
+  ],
+  "investigation_trace": [
+    {
+      "seq": 1,
+      "agent": "single_agent",
+      "action": "svc_get_service({'namespace': 'shop', 'name': 'payments'})",
+      "detail": "SUCCESS",
+      "evidence_ids": [
+        "ev-single_agent-001"
+      ]
+    },
+    {
+      "seq": 2,
+      "agent": "single_agent",
+      "action": "svc_list_endpoints({'namespace': 'shop', 'service': 'payments'})",
+      "detail": "SUCCESS",
+      "evidence_ids": [
+        "ev-single_agent-002"
+      ]
+    },
+    {
+      "seq": 3,
+      "agent": "single_agent",
+      "action": "net_evaluate_policy({'namespace': 'shop', 'backend_pod': 'payments-1', 'source_pod': 'checkout-1', 'port': 8080})",
+      "detail": "SUCCESS",
+      "evidence_ids": [
+        "ev-single_agent-003"
+      ]
+    },
+    {
+      "seq": 4,
+      "agent": "single_agent",
+      "action": "net_check_tcp({'namespace': 'shop', 'from_pod': 'checkout-1', 'host': 'payments', 'port': 8080})",
+      "detail": "SUCCESS",
+      "evidence_ids": [
+        "ev-single_agent-004"
+      ]
+    }
+  ],
+  "provenance": {
+    "case_id": "fixture/netpol_deny",
+    "run_id": "fixture-netpol_deny",
+    "tool_backend": "fixture",
+    "model_id": "scripted",
+    "prompt_hashes": {},
+    "dataset_commit": null
+  }
+}
