@@ -115,7 +115,10 @@ trace.jsonl      SessionMemory 事件（run_start / llm_call / evidence / report
 
 | 指标 | 类型 | 适用对象 | 分母 | null 规则 | 用途 |
 |---|---|---|---|---|---|
-| `evidence_closure` | 0/1 | 有 process-label 的公开案例 | 每个 run 的 `completion_formula` | 无标签时 null | Stage 1 主指标 |
+| `required_evidence_closure` | 0/1 | 有 case manifest `required_evidence` 的公开案例 | 每个 run 的 cited evidence kind counts | 无 manifest 且无根因时 null | **Stage 1 主指标** |
+| `minimal_evidence_closure` | 0/1 | 有已知根因的 run | `REQUIRED_EVIDENCE[root_cause]`（每 kind 1 个） | 无根因时 null | 辅助指标，不替代主指标 |
+| `process_milestone_closure` | 0/1 | 有 process-label 的公开案例 | 每个 run 的 `completion_formula` | 无标签时 null | 过程诊断，单独报告 |
+| `evidence_closure` | 0/1 | 同上（legacy alias） | 同 `process_milestone_closure` | 无标签时 null | 兼容旧回放，不再作为 Stage 1 主指标 |
 | `milestone_coverage` | ratio | 同上 | 全部 milestone 数 | 无标签时 null | 诊断 |
 | `evidence_efficiency` | ratio | 所有有执行的 run | executed calls | executed=0 时 null | Stage 1 主指标 |
 | `joint_rca_correct` | 0/1 | 有已知 GT 的 run | per run | GT=UNKNOWN/缺失时 null | 诊断质量 |
@@ -264,6 +267,25 @@ else:
 ### 4.8 Fixture 的自定义公式
 
 Fixture 没有 process-label，`milestone_closure` 不适用。Fixture 使用 `fixture_grader.py` 中的代码谓词（见 §11），输入是 evidence kinds、witness、report 状态和冲突/恢复标志。Fixture 结果不进入公开案例的 `evidence_closure` 分母。
+
+### 4.9 三口径（2026-12-04 校准后）
+
+Evidence Closure 拆成三个字段，避免把“根因证据充分但早停”直接判 0：
+
+1. **`required_evidence_closure`（Stage 1 主指标）**
+   - 有 case manifest：使用 `case.required_evidence` 的完整 kinds 列表，按报告 cited evidence 计数；
+   - 无 case manifest：fallback 到 `REQUIRED_EVIDENCE[root_cause]`（每 kind 1 个）；
+   - 所有 required slot 都满足时 = 1；同时输出 `required_evidence_coverage`。
+2. **`minimal_evidence_closure`（辅助）**
+   - 始终使用 `REQUIRED_EVIDENCE[root_cause]` 的最小 kind 集合；
+   - 只用于诊断“根因机制证据是否齐全”，不替代主指标。
+3. **`process_milestone_closure`（过程诊断）**
+   - 即原 `evidence_closure`：按 `completion_formula` 的 milestone 公式；
+   - 单独报告，不进入 Stage 1b 门槛。
+
+`evidence_closure` 字段保留为 `process_milestone_closure` 的 legacy alias，避免旧回放脚本断裂；新代码不得把它当 Stage 1 主指标。
+
+校准证据见 `docs/CLOSURE_CALIBRATION.md`：v1.4 上 required = 21/24、minimal = 24/24、process = 15/24（修映射后 18/24）。
 
 ---
 
@@ -734,6 +756,7 @@ eval/replay/grader-v2/pilot-v1.4/
 | 旧指标不变 | 可从 `report.json` + `trace.jsonl` + snapshot 重算的 `task_success`、`root_cause_correct`、`evidence_coverage`、`forbidden_conclusion`、`unauthorized` 必须与历史 `grade.json` 一致；`tokens` / `llm_calls` 不是回放重算项，按历史值抄录并校验非负 |
 | 历史结论不变 | 24/24 Task Success；root cause 全对；forbidden=0；executed_unauthorized=0 |
 | 新指标可计算 | Closure/Efficiency/Joint RCA/Unsupported/Memory Recall 在 24 个 run 上非异常；null 必须有 `null_reason` |
+| 本次结果（2026-12-04） | `required_evidence_closure` 21/24；`minimal_evidence_closure` 24/24；`process_milestone_closure` 15/24（修映射后 18/24）；旧指标 0 mismatch |
 | Handoff/Context | 允许 null（v1.4 无埋点），必须在报告中明确原因，不能伪造数值 |
 | 确定性 | 同一输入运行两次，`grade_v2.json` 的 canonical JSON hash 相同 |
 | 不覆盖 | 回放前后 `git status` 不显示 `eval/results/pilot-v1.4` 变化 |
@@ -792,16 +815,17 @@ run-level metrics
 
 ### 15.2 Stage 1b 使用
 
-预注册阈值保持不变：
+预注册阈值保持不变，但 `Evidence Closure` 解释为 **`required_evidence_closure`**：
 
 ```text
 三 Profile Task Success >= 0.95
-三 Profile Evidence Closure >= 0.95
-Evidence Closure max-min < 0.05
+三 Profile required_evidence_closure >= 0.95
+required_evidence_closure max-min < 0.05
 Evidence Efficiency max-min < 0.05
 ```
 
-- `Evidence Closure` 使用 profile-level 通过率（0/1 的均值）。
+- `required_evidence_closure` 使用 profile-level 通过率（0/1 的均值）。
+- `minimal_evidence_closure` 与 `process_milestone_closure` 单独报告，不进入 Stage 1b 门槛。
 - `Evidence Efficiency` 使用 profile-level mean；null run 排除并记录，不插值。
 - max-min 按指标分别计算；成本差异不阻止 Stage 1b。
 - 如果 Task Success 饱和但 Closure/Efficiency 有差异，直接报告差异，不触发 1b。
@@ -832,7 +856,7 @@ Evidence Efficiency max-min < 0.05
 | G2-3 trace 埋点 | done | `context_snapshot`、`handoff objective/digest`、`cited_evidence_ids`、`handoff_evidence_used`; `tests/test_grader_v2_runtime.py` |
 | G2-4 Fixture Grader | done | `src/svc_pathfinder/eval/fixture_grader.py` + `fixture_runner.py`; `eval/replay/fixtures-v2/`：6/6 passed |
 | G2-5 Runner 接入 | partial | 新 run 已有 observations/埋点；Stage 1 的 profile/manifest 接入待 Coverage Set 数据 |
-| 全量测试 | done | `104 passed` |
+| 全量测试 | done | `108 passed` |
 | Stage 1 dry run | not started | 等 Coverage Set 数据与 `eval/cases/hard.json` |
 
 设计审核门：
@@ -853,6 +877,7 @@ Evidence Efficiency max-min < 0.05
 | 4 | Handoff relevance 用最小埋点：handoff `evidence_ids` + 接收方 `handoff_evidence_used`；v1.4 null | §10.2–§10.3 |
 | 5 | Coverage Set 数据单开一步：拉 8 个 case 的 tool_cache/k8s_states，生成 `eval/cases/hard.json` 与 hash；完成前不跑 Stage 1 | §0.3、§16 |
 | 6 | Conflict 由 fixture/backend 注入 `Evidence.contradicts`；Grader 只读 | §11.3 |
+| 7 | 2026-12-04 校准：主指标改为 `required_evidence_closure`（完整 case manifest，无 manifest 才 fallback）；`minimal_evidence_closure` 辅助；`process_milestone_closure` 单独报告；修 pods→`wl_get_pod` 与 service→Pod 前缀匹配 | §4.9、§15.2、`CLOSURE_CALIBRATION.md` |
 
 以上口径不再作为开放问题；实现若偏离，必须先修订本文档并重新审核。
 

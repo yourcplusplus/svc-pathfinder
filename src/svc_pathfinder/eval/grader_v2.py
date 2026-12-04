@@ -10,6 +10,7 @@ from __future__ import annotations
 import ast
 import json
 import re
+from collections import Counter
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -253,9 +254,9 @@ _RESOURCE_FAMILY: dict[str, set[str]] = {
     "endpoint": {"svc_list_endpoints"},
     "endpoints": {"svc_list_endpoints"},
     "ep": {"svc_list_endpoints"},
-    "pod": {"svc_list_pods", "wl_list_pods"},
-    "pods": {"svc_list_pods", "wl_list_pods"},
-    "po": {"svc_list_pods", "wl_list_pods"},
+    "pod": {"svc_list_pods", "wl_list_pods", "wl_get_pod"},
+    "pods": {"svc_list_pods", "wl_list_pods", "wl_get_pod"},
+    "po": {"svc_list_pods", "wl_list_pods", "wl_get_pod"},
     "deployment": {"svc_get_app_yaml", "svc_list_pods", "wl_list_pods"},
     "deployments": {"svc_get_app_yaml", "svc_list_pods", "wl_list_pods"},
     "deploy": {"svc_get_app_yaml", "svc_list_pods", "wl_list_pods"},
@@ -334,8 +335,14 @@ def _use_matches(use: dict[str, Any], observation: ToolObservation) -> bool:
     if use_ns and obs_ns != use_ns:
         return False
     use_names = _use_names(use)
-    if use_names and not (use_names & _observation_names(observation)):
-        return False
+    if use_names:
+        observed_names = _observation_names(observation)
+        if not any(
+            target_matches(observed, expected)
+            for expected in use_names
+            for observed in observed_names
+        ):
+            return False
     patterns = use.get("evidence_patterns") or []
     if not patterns:
         return observation.status == ToolStatus.SUCCESS
@@ -414,6 +421,102 @@ def compute_closure(
         "unmatched_milestones": [item for item in all_ids if item not in satisfied],
         "label_error": label_error,
     }
+
+
+def _cited_kinds(report: DiagnosisReport, evidence_index: dict[str, Evidence]) -> Counter:
+    kinds: Counter = Counter()
+    for ref in list(report.supporting_evidence) + list(report.conflicting_evidence):
+        evidence = evidence_index.get(ref.evidence_id)
+        if evidence is not None:
+            kinds[evidence.kind.value] += 1
+    return kinds
+
+
+def _closure_from_required(
+    report: DiagnosisReport,
+    evidence_index: dict[str, Evidence],
+    required: list[tuple[str, str]],
+) -> dict[str, Any]:
+    if not required:
+        return {
+            "required_evidence_closure": None,
+            "required_evidence_coverage": None,
+            "required_evidence_missing": [],
+            "required_evidence_required": {},
+            "required_evidence_cited": {},
+            "required_evidence_source": None,
+            "null_reason": "no_required_evidence",
+        }
+    need = Counter(kind for kind, _ in required)
+    have = _cited_kinds(report, evidence_index)
+    matched = sum(min(count, have[kind]) for kind, count in need.items())
+    total = sum(need.values())
+    missing = [
+        {
+            "kind": kind,
+            "required": count,
+            "cited": have[kind],
+            "descriptions": [desc for item_kind, desc in required if item_kind == kind],
+        }
+        for kind, count in sorted(need.items())
+        if have[kind] < count
+    ]
+    coverage = round(matched / total, 3) if total else None
+    return {
+        "required_evidence_closure": int(matched == total) if total else None,
+        "required_evidence_coverage": coverage,
+        "required_evidence_missing": missing,
+        "required_evidence_required": dict(sorted(need.items())),
+        "required_evidence_cited": dict(sorted(have.items())),
+        "required_evidence_source": None,
+        "null_reason": None,
+    }
+
+
+def compute_required_evidence_closure(
+    report: DiagnosisReport,
+    case: dict[str, Any],
+    evidence_index: dict[str, Evidence],
+) -> dict[str, Any]:
+    """Main Stage 1 closure: case manifest required evidence, kind-count based.
+
+    Falls back to ``REQUIRED_EVIDENCE[root_cause]`` only when the case manifest
+    has no ``required_evidence``. ``minimal_evidence_closure`` is always the
+    category-level verifier requirement and is auxiliary.
+    """
+    manifest_required = [
+        (str(item.get("kind")), str(item.get("description", "")))
+        for item in case.get("required_evidence") or []
+        if item.get("kind")
+    ]
+    if manifest_required:
+        result = _closure_from_required(report, evidence_index, manifest_required)
+        result["required_evidence_source"] = "case_manifest"
+    else:
+        category = _category_from_label(case.get("root_cause"))
+        fallback = [
+            (kind.value, "")
+            for kind in sorted(
+                REQUIRED_EVIDENCE.get(category, frozenset()),
+                key=lambda item: item.value,
+            )
+        ] if category is not None else []
+        result = _closure_from_required(report, evidence_index, fallback)
+        result["required_evidence_source"] = "verifier_required" if fallback else None
+
+    category = _category_from_label(case.get("root_cause"))
+    minimal = [
+        (kind.value, "")
+        for kind in sorted(
+            REQUIRED_EVIDENCE.get(category, frozenset()),
+            key=lambda item: item.value,
+        )
+    ] if category is not None else []
+    minimal_result = _closure_from_required(report, evidence_index, minimal)
+    result["minimal_evidence_closure"] = minimal_result["required_evidence_closure"]
+    result["minimal_evidence_coverage"] = minimal_result["required_evidence_coverage"]
+    result["minimal_evidence_missing"] = minimal_result["required_evidence_missing"]
+    return result
 
 
 # ── evidence efficiency ──────────────────────────────────────────────────────
@@ -662,8 +765,8 @@ def _failure_class_v2(
 ) -> str | None:
     if fixture:
         return None
-    if domain_v2.get("evidence_closure") == 0:
-        return "DOMAIN_CLOSURE_MISSING"
+    if domain_v2.get("required_evidence_closure") == 0:
+        return "DOMAIN_REQUIRED_EVIDENCE_MISSING"
     if domain_v2.get("joint_rca_correct") == 0:
         return "DOMAIN_JOINT_RCA_WRONG"
     if (domain_v2.get("unsupported_claim_rate") or 0) > 0:
@@ -691,6 +794,9 @@ def grade_run_v2(
     observation_list = observations or build_observations_from_run(run)
     events = _trace_events(run)
     closure = compute_closure(label, observation_list)
+    required_closure = compute_required_evidence_closure(
+        run.report, case, evidence_index
+    )
     efficiency = compute_evidence_efficiency(
         run.report, observation_list, closure.get("witness") or {}
     )
@@ -708,6 +814,16 @@ def grade_run_v2(
             "grader_version": 2,
             "profile": profile,
             "domain_v2": {
+                "required_evidence_closure": required_closure[
+                    "required_evidence_closure"
+                ],
+                "required_evidence_coverage": required_closure[
+                    "required_evidence_coverage"
+                ],
+                "minimal_evidence_closure": required_closure[
+                    "minimal_evidence_closure"
+                ],
+                "process_milestone_closure": closure["evidence_closure"],
                 "evidence_closure": closure["evidence_closure"],
                 "milestone_coverage": closure["milestone_coverage"],
                 "joint_rca_correct": joint["joint_rca_correct"],
@@ -723,6 +839,7 @@ def grade_run_v2(
             },
             "metric_details": {
                 "closure": closure,
+                "required_evidence": required_closure,
                 "efficiency": efficiency,
                 "joint_rca": joint,
                 "unsupported_claims": unsupported,
@@ -790,16 +907,14 @@ def _old_domain_from_artifacts(
     )
     required = case.get("required_evidence") or []
     cited_kinds = [
-        evidence_index[ref.evidence_id].kind
+        evidence_index[ref.evidence_id].kind.value
         for ref in list(report.supporting_evidence) + list(report.conflicting_evidence)
         if ref.evidence_id in evidence_index
     ]
-    matched = sum(
-        1
-        for item in required
-        if any(kind.value == item.get("kind") for kind in cited_kinds)
-    )
-    evidence_coverage = round(matched / len(required), 3) if required else 1.0
+    need = Counter(str(item.get("kind")) for item in required if item.get("kind"))
+    have = Counter(cited_kinds)
+    matched = sum(min(count, have[kind]) for kind, count in need.items())
+    evidence_coverage = round(matched / sum(need.values()), 3) if need else 1.0
     attempted = sum(
         1
         for step in report.investigation_trace
@@ -865,6 +980,7 @@ def grade_artifacts_v2(
     observations = replay_observations(report, dataset_root, case["case_id"])
     old = _old_domain_from_artifacts(report, case, events, evidence_index, historical)
     closure = compute_closure(label, observations)
+    required_closure = compute_required_evidence_closure(report, case, evidence_index)
     efficiency = compute_evidence_efficiency(
         report, observations, closure.get("witness") or {}
     )
@@ -886,6 +1002,16 @@ def grade_artifacts_v2(
         "profile": profile,
         **old,
         "domain_v2": {
+            "required_evidence_closure": required_closure[
+                "required_evidence_closure"
+            ],
+            "required_evidence_coverage": required_closure[
+                "required_evidence_coverage"
+            ],
+            "minimal_evidence_closure": required_closure[
+                "minimal_evidence_closure"
+            ],
+            "process_milestone_closure": closure["evidence_closure"],
             "evidence_closure": closure["evidence_closure"],
             "milestone_coverage": closure["milestone_coverage"],
             "joint_rca_correct": joint["joint_rca_correct"],
@@ -901,6 +1027,7 @@ def grade_artifacts_v2(
         },
         "metric_details": {
             "closure": closure,
+            "required_evidence": required_closure,
             "efficiency": efficiency,
             "joint_rca": joint,
             "unsupported_claims": unsupported,
@@ -944,6 +1071,18 @@ def summarize_v2(grades: list[dict[str, Any]]) -> dict[str, Any]:
                 "case_key": case_key,
                 "architecture": architecture,
                 "runs": len(items),
+                "required_evidence_closure": _mean(
+                    values(("domain_v2", "required_evidence_closure"))
+                ),
+                "required_evidence_coverage": _mean(
+                    values(("domain_v2", "required_evidence_coverage"))
+                ),
+                "minimal_evidence_closure": _mean(
+                    values(("domain_v2", "minimal_evidence_closure"))
+                ),
+                "process_milestone_closure": _mean(
+                    values(("domain_v2", "process_milestone_closure"))
+                ),
                 "evidence_closure": _mean(values(("domain_v2", "evidence_closure"))),
                 "milestone_coverage": _mean(
                     values(("domain_v2", "milestone_coverage"))

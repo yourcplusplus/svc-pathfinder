@@ -29,7 +29,7 @@ polish (P1/P2 below) is **not** complete; optional Phases 5–6 are not counted.
 
 ## What is validated
 
-- **104 deterministic tests** pass (`pytest -q`), including 6 real Cloud-OpsBench
+- **108 deterministic tests** pass (`pytest -q`), including 6 real Cloud-OpsBench
   snapshots driven by a deterministic oracle through the whole pipeline.
 - **24/24 real model runs** (`pilot-v1.4`, DeepSeek `deepseek-chat`):
   - every case Multi and Single: 3/3 Task Success (C1, C5 paired; C2–C4, C6 Multi)
@@ -56,7 +56,7 @@ polish (P1/P2 below) is **not** complete; optional Phases 5–6 are not counted.
 2. **B1 Badcase Registry implemented** (`eval/badcases`, `scripts/badcase.py`):
    - 8 historical seeds; 6 `REGRESSION_VERIFIED`, 2 `FIXED` (contract-only);
    - report: `docs/BADCASE_REPORT.md`.
-3. **Grader V2 implemented and validated** (104 tests):
+3. **Grader V2 implemented and validated** (108 tests):
    - design: `docs/GRADER_V2_DESIGN.md` (6 decisions frozen);
    - code: `eval/grader_v2.py`, `eval/fixture_grader.py`, `eval/replay_v14.py`;
    - v1.4 replay: `eval/replay/grader-v2/pilot-v1.4/` — 24/24, 0 old-metric mismatch;

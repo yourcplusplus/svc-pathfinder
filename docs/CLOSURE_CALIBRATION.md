@@ -13,8 +13,8 @@
    - pods milestone 的 runtime 映射漏了 `wl_get_pod`；
    - 日志 milestone 用 `service_name=ts-basic-service`，观测里是 Pod 名 `ts-basic-service-...`，当前精确名称匹配失败。
    - 模拟修正这两个映射后，C5 single 3 个 run 的 process closure 全部变为 1。
-3. **v1.4 的 required_evidence_closure = 24/24**；process_milestone_closure = 15/24（修正上述映射后 18/24，C3/C4 的 6 个 run 仍为 0）。
-4. **推荐口径 B**：Stage 1 主指标用 `required_evidence_closure`；`process_milestone_closure` 单独报告，不作为 Stage 1b 门槛。这样不会把“根因正确但早停”直接判成 0，同时保留过程差异的可见性。
+3. **v1.4 的 required_evidence_closure = 21/24**（完整 case manifest；C1 single 3 个 run 因缺 log 类证据为 0.75）；**minimal_evidence_closure = 24/24**；process_milestone_closure = 15/24（修正映射后 18/24，C3/C4 的 6 个 run 仍为 0）。
+4. **采用口径 B（2026-12-04 确认）**：Stage 1 主指标用 `required_evidence_closure`；`minimal_evidence_closure` 辅助；`process_milestone_closure` 单独报告，不作为 Stage 1b 门槛。这样不会把“根因正确但早停”直接判成 0，同时保留过程差异的可见性。
 5. 无论 A/B，**两个 Grader 映射 bug 都要先修**：pods 增加 `wl_get_pod`；日志/资源名称支持 service→Pod 前缀匹配。它们影响过程 closure，也影响 Coverage 的 DNS M0/M2。
 
 ---
@@ -40,19 +40,21 @@ milestone 满足 = 存在一个 executed call，映射到 admissible tool，资�
 process_milestone_closure = eval(process-label completion_formula, satisfied_milestones)
 ```
 
-**required_evidence_closure（本次提出）**
+**required_evidence_closure（2026-12-04 确认，Stage 1 主指标）**
 
 ```text
-required = case_manifest.required_evidence 中，kind ∈ REQUIRED_EVIDENCE[root_cause] 的条目
+required = case_manifest.required_evidence（完整 kinds 列表）
 need     = Counter(kind for entry in required)
 have     = Counter(kind for cited evidence in report.supporting_evidence + conflicting_evidence)
 required_evidence_closure = 1  iff  for every kind: have[kind] >= need[kind]
+required_evidence_coverage = matched_slots / total_slots
 ```
 
 要点：
 
-- 只使用 **root cause 必要的 evidence kind**；不要求 symptom log/connectivity 这类上下文证据。
-  这是为了避免“port/protocol 已由配置证据证实，但没跑 frontend 日志”被算成 0。
+- **不与环境 `REQUIRED_EVIDENCE[root_cause]` 做交集**；case manifest 写什么就检查什么。
+- 只有 case manifest 没有 `required_evidence` 时，才 fallback 到 `REQUIRED_EVIDENCE[root_cause]`。
+- `minimal_evidence_closure` 始终使用 `REQUIRED_EVIDENCE[root_cause]`（每 kind 1 个），作为辅助，不替代主指标。
 - 使用 **报告引用的证据**，不是 Agent 收集到的全部证据；保证结论有 citation。
 - 只按 kind 计数，不按描述语义匹配；这是第一版的可计算上限，文档必须注明。
 - 无 required evidence / 根因 UNKNOWN 时返回 null。
@@ -77,19 +79,20 @@ required_evidence_closure = 1  iff  for every kind: have[kind] >= need[kind]
 | Case | Arch | Runs | process closure | required closure | 未满足 milestone | 原因分类 |
 |---|---|---:|---:|---:|---|---|
 | C1 | multi | 3 | 3/3 | 3/3 | — | M1 由 endpoints 满足 |
-| C1 | single | 3 | 3/3 | 3/3 | — | 同上 |
+| C1 | single | 3 | 3/3 | **0/3** | — | required 缺 log 类证据（coverage 0.75）；process 仍满足 |
 | C2 | multi | 3 | 3/3 | 3/3 | — | 同上 |
 | C3 | multi | 3 | **0/3** | 3/3 | M1 | 早停 / 工具归属 |
 | C4 | multi | 3 | **0/3** | 3/3 | M1 | 早停 / 工具归属 |
 | C5 | multi | 3 | 3/3 | 3/3 | — | M0/M2 由 list_pods/logs 满足 |
-| C5 | single | 3 | **0/3** | 3/3 | M0, M2 | **Grader 映射 bug** |
+| C5 | single | 3 | **0/3 → 3/3** | 3/3 | M0, M2（修复前） | **Grader 映射 bug，已修** |
 | C6 | multi | 3 | 3/3 | 3/3 | — | M1 由 endpoints 满足 |
 
 汇总：
 
-- **process_milestone_closure = 15/24 = 0.625**
-- **required_evidence_closure = 24/24 = 1.000**
-- 修正 §4 的映射 bug 后，process_milestone_closure 预期 **18/24 = 0.750**（C5 single 3 个 run 恢复），C3/C4 仍为 0。
+- **process_milestone_closure = 15/24 = 0.625（修复前）→ 18/24 = 0.750（修复后）**
+- **required_evidence_closure = 21/24 = 0.875**（C1 single 3 个 run 为 0.75 coverage）
+- **minimal_evidence_closure = 24/24 = 1.000**
+- C5 single 3 个 run 修复后 process closure 恢复；C3/C4 仍为 0。
 
 ---
 
@@ -208,44 +211,46 @@ pods 族加入 wl_get_pod
 - 改完必须重跑 v1.4 回放，确认 24 个旧 run 的 Task Success / Root Cause / Forbidden 不变。
 - 优点：过程合规可严格度量；缺点：Runtime 行为变化，Stage 1 时间后移，且“早停但根因正确”会被判 0。
 
-### 方案 B：required evidence closure + 单独 process milestone closure（推荐）
+### 方案 B：required evidence closure + 单独 process milestone closure（已采用）
 
-- Stage 1 主指标：`required_evidence_closure`。
+- Stage 1 主指标：`required_evidence_closure`（完整 case manifest；无 manifest 才 fallback）。
+- 辅助指标：`minimal_evidence_closure`（`REQUIRED_EVIDENCE[root_cause]`）。
 - 诊断指标：`process_milestone_closure`，单独报告，不参与 Stage 1b 门槛。
 - v1.4 结果：
-  - required_evidence_closure = **24/24**
+  - required_evidence_closure = **21/24**（C1 single 3 个 run 因缺 log 为 0.75）
+  - minimal_evidence_closure = **24/24**
   - process_milestone_closure = **15/24**（修正映射后 **18/24**）
 - 优点：
   - 不把“根因正确、证据充分、但没跑症状日志/connectivity”直接判 0；
   - 不需要改 Agent 行为，Stage 1 可继续；
   - 过程差异仍然可见，不会掩盖 C3/C4 的早停。
 - 缺点：
-  - required evidence closure 是类别级 kind 检查，不能证明症状调查完整；
+  - required evidence closure 是 kind 级检查，不能证明症状调查完整；
   - 必须明确它不替代 process closure，不能声称“过程完全合规”。
 
-### 推荐
+### 决策
 
-**采用 B**，并在 B 下先修两个纯 Grader 映射 bug：
+**2026-12-04 确认采用 B**，并执行两个纯 Grader 映射修复：
 
 1. `_RESOURCE_FAMILY["pods"]` 加入 `wl_get_pod`；
 2. milestone 名称匹配支持 `service_name` → Pod 前缀（用 `target_matches`，方向为 observed pod 以 expected service 为前缀）。
 
-这两个修复不需要改 Runtime，且能把 C5 single 的假阴性消除；C3/C4 仍然是真实的 process 差异，交给 `process_milestone_closure` 报告。
+修复不需要改 Runtime，已把 C5 single 的假阴性消除；C3/C4 仍然是真实的 process 差异，交给 `process_milestone_closure` 报告。
 
 ---
 
-## 6. 若确认 B，需要改什么
+## 6. 已执行 / 待执行的改动
 
-| 文件 | 改动 |
-|---|---|
-| `docs/GRADER_V2_DESIGN.md` | §4 增加两个 closure 定义；§15 Stage 1b 主指标改为 `required_evidence_closure`；§17 记录本次校准决策 |
-| `src/svc_pathfinder/eval/grader_v2.py` | 新增 `compute_required_evidence_closure`；保留 `compute_closure` 作为 `process_milestone_closure`；修 pods/名称映射；`grade_run_v2` / `grade_artifacts_v2` 同时输出两者 |
-| `src/svc_pathfinder/eval/fixture_grader.py` | Fixture 的 `evidence_closure` 改为基于 Fixture required kinds 的 required closure；process 不适用 |
-| `tests/test_grader_v2.py` | 新增 required closure 用例；C3-like（required=1/process=0）、C5-like（修映射后 process=1） |
-| `tests/test_replay_v14.py` | 断言 required closure 24/24；process closure 18/24（修映射后） |
-| `eval/replay/grader-v2/pilot-v1.4/` | 重新生成 `grade_v2.json` / `summary_v2.json` / `comparison.json` |
-| `eval/cases/hard.json` | 每个 case 写 `required_evidence`；Stage 1 主指标使用它 |
-| `docs/CLOSURE_CALIBRATION.md` | 本文件保留为决策记录 |
+| 文件 | 改动 | 状态 |
+|---|---|---|
+| `docs/GRADER_V2_DESIGN.md` | §4 增加三口径；§15 Stage 1b 主指标改为 `required_evidence_closure`；§17 记录本次校准决策 | done |
+| `src/svc_pathfinder/eval/grader_v2.py` | 新增 `compute_required_evidence_closure`；保留 `compute_closure` 作为 `process_milestone_closure`；修 pods/名称映射；`grade_run_v2` / `grade_artifacts_v2` 同时输出三口径 | done |
+| `src/svc_pathfinder/eval/fixture_grader.py` | Fixture 增加 `required_evidence_closure` alias；process 不适用 | done |
+| `tests/test_grader_v2.py` | 新增 required closure 用例；C3-like（required=1/process=0）、C5-like（修映射后 process=1） | done |
+| `tests/test_replay_v14.py` | 断言 required closure 21/24；process closure 18/24（修映射后） | done |
+| `eval/replay/grader-v2/pilot-v1.4/` | 重新生成 `grade_v2.json` / `summary_v2.json` / `comparison.json` | done |
+| `eval/cases/hard.json` | 每个 case 写 `required_evidence`；Stage 1 主指标使用它 | pending（commit 2） |
+| `docs/CLOSURE_CALIBRATION.md` | 本文件保留为决策记录 | done |
 
 不改：
 
@@ -264,12 +269,59 @@ pods 族加入 wl_get_pod
 
 ---
 
-## 8. 需要确认的决策
+## 8. 决策记录（2026-12-04 已确认）
 
-1. **采用 A 还是 B？** 推荐 B。
-2. 若 B：`required_evidence_closure` 是否按本文定义（case manifest required slots ∩ `REQUIRED_EVIDENCE[root_cause]`，按 cited evidence kind 计数）？
-3. 是否同意先修两个纯 Grader 映射 bug（pods→`wl_get_pod`、service→Pod 前缀），再重跑 v1.4 回放？
-4. Stage 1b 门槛是否从 `Evidence Closure` 改为 `required_evidence_closure`？`process_milestone_closure` 只报告、不设门槛。
-5. 确认后是否继续完成 Coverage 数据拉取并生成 `eval/cases/hard.json`？
+1. **采用 B**。
+2. `required_evidence_closure` 使用完整 `case.required_evidence` kinds（**不与** `REQUIRED_EVIDENCE` 做交集）；无 case manifest 时才 fallback。
+3. 先修两个纯 Grader 映射 bug（pods→`wl_get_pod`、service→Pod 前缀），已修并重跑 v1.4 回放。
+4. Stage 1b 门槛使用 `required_evidence_closure`；`process_milestone_closure` 只报告、不设门槛。
+5. 继续完成 Coverage 数据拉取并生成 `eval/cases/hard.json`（commit 2）。
 
-在上述确认前：不跑 Stage 1 dry run，不跑 72 runs，不改 Agent 行为。
+本轮结束后仍不跑 Stage 1 dry run；先在数据补齐后做 1 case × 3 Profiles dry run，再讨论 72 runs。
+
+---
+
+## 9. 修复与回放结果（2026-12-04，commit 1）
+
+### 9.1 代码改动
+
+- `_RESOURCE_FAMILY["pods"]` / `["pod"]` / `["po"]` 加入 `wl_get_pod`；
+- milestone 名称匹配改为 `target_matches(observed, expected)`，支持 `service_name=ts-basic-service` 匹配 Pod `ts-basic-service-...`；
+- 新增 `required_evidence_closure`、`required_evidence_coverage`、`minimal_evidence_closure`；
+- `process_milestone_closure` 单独输出；`evidence_closure` 保留为 legacy alias。
+
+### 9.2 v1.4 24-run 前后对比
+
+| 指标 | before | after |
+|---|---:|---:|
+| process_milestone_closure | 15/24 | **18/24** |
+| required_evidence_closure | n/a | **21/24** |
+| minimal_evidence_closure | n/a | **24/24** |
+| 旧指标（Task Success / Root Cause / Evidence Coverage） | 24/24 | **24/24，0 mismatch** |
+
+- process closure 变化仅 `single-c5-r1/r2/r3`（0→1）；
+- process closure 仍为 0：`multi-c3-r1/r2/r3`、`multi-c4-r1/r2/r3`（早停/工具归属，未改行为）；
+- required closure 为 0：`single-c1-r1/r2/r3`（coverage 0.75，缺 log 类证据）；这是主指标的真实基线，不掩盖。
+
+证据：
+
+```text
+eval/replay/grader-v2/closure_fix_comparison.json
+eval/replay/grader-v2/pilot-v1.4/          # after
+# before = commit c3a3b6f 的 eval/replay/grader-v2/pilot-v1.4/
+eval/replay/fixtures-v2/comparison_before_after.json   # 6/6 → 6/6
+```
+
+### 9.3 测试
+
+```text
+$ .venv/bin/python -m pytest -q
+108 passed
+```
+
+新增/更新：
+
+- required closure：case manifest 优先、fallback、minimal 辅助；
+- pods → `wl_get_pod`；
+- service_name → Pod 前缀匹配；
+- v1.4 回放断言：required 21/24、process 18/24、C5 single 修复后为 1、旧指标不变。

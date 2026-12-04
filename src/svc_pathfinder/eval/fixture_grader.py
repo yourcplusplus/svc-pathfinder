@@ -277,6 +277,8 @@ def grade_fixture(run: CoordinatorRun, spec: FixtureSpec, run_id: str) -> dict[s
         "required_kinds_present": sorted(k.value for k in available_kinds),
         "missing_required_kinds": [kind.value for kind in missing],
         "evidence_closure": closure,
+        "required_evidence_closure": closure,
+        "process_milestone_closure": None,
         "conflict_preserved": _conflict_preserved(run),
         "tool_failure_recovery": _recovery(run),
         "abstention_correct": (

@@ -8,6 +8,7 @@ from svc_pathfinder.eval.grader_v2 import (
     compute_handoff_metrics,
     compute_joint_rca,
     compute_memory_recall,
+    compute_required_evidence_closure,
     compute_unsupported_claims,
     evaluate_formula,
     normalize_target,
@@ -299,3 +300,112 @@ def test_handoff_and_context_metrics_from_trace():
 def test_v14_like_label_file_is_json_serializable():
     # Keep the fixture label honest: it must survive a JSON round-trip.
     assert json.loads(json.dumps(LABEL))["completion_formula"]["all"][0] == "M1"
+
+
+def test_required_evidence_closure_uses_full_case_manifest():
+    evidence = {
+        "ev-1": _evidence("ev-1", EvidenceKind.SERVICE_CONFIG),
+        "ev-2": _evidence("ev-2", EvidenceKind.SERVICE_CONFIG),
+        "ev-3": _evidence("ev-3", EvidenceKind.ENDPOINT_STATE),
+    }
+    report = _report(cited=["ev-1", "ev-2", "ev-3"])
+    case = {
+        "root_cause": "service_selector_mismatch",
+        "required_evidence": [
+            {"kind": "service_config", "description": "selector"},
+            {"kind": "service_config", "description": "labels"},
+            {"kind": "endpoint_state", "description": "endpoints"},
+            {"kind": "log", "description": "caller error"},
+        ],
+    }
+    result = compute_required_evidence_closure(report, case, evidence)
+    assert result["required_evidence_source"] == "case_manifest"
+    assert result["required_evidence_closure"] == 0
+    assert result["required_evidence_coverage"] == 0.75
+    # Minimal verifier closure does not require the log slot.
+    assert result["minimal_evidence_closure"] == 1
+
+
+def test_required_evidence_closure_falls_back_without_manifest():
+    evidence = {
+        "ev-1": _evidence("ev-1", EvidenceKind.SERVICE_CONFIG),
+        "ev-2": _evidence("ev-2", EvidenceKind.ENDPOINT_STATE),
+    }
+    report = _report(cited=["ev-1", "ev-2"])
+    case = {"root_cause": "service_selector_mismatch"}
+    result = compute_required_evidence_closure(report, case, evidence)
+    assert result["required_evidence_source"] == "verifier_required"
+    assert result["required_evidence_closure"] == 1
+    assert result["minimal_evidence_closure"] == 1
+
+
+def test_closure_maps_pods_to_wl_get_pod():
+    label = {
+        "milestones": [
+            {
+                "id": "M0",
+                "admissible_tool_uses": [
+                    {
+                        "tool_name": "GetResources",
+                        "arguments": {"namespace": "train-ticket", "resource_type": ["pods", "pod"]},
+                        "evidence_patterns": [],
+                    }
+                ],
+            }
+        ],
+        "completion_formula": "M0",
+    }
+    observation = ToolObservation(
+        call_index=1,
+        agent="single",
+        tool="wl_get_pod",
+        arguments={"namespace": "train-ticket", "name": "ts-basic-service-abc"},
+        status=ToolStatus.SUCCESS,
+        executed=True,
+        evidence_ids=["ev-1"],
+        output_text="Pod ready=True",
+        evidence_resources=["ts-basic-service-abc"],
+    )
+    assert compute_closure(label, [observation])["evidence_closure"] == 1
+
+
+def test_closure_matches_service_name_to_pod_prefix():
+    label = {
+        "milestones": [
+            {
+                "id": "M2",
+                "admissible_tool_uses": [
+                    {
+                        "tool_name": "GetErrorLogs",
+                        "arguments": {"namespace": "train-ticket", "service_name": "ts-basic-service"},
+                        "evidence_patterns": [],
+                    }
+                ],
+            }
+        ],
+        "completion_formula": "M2",
+    }
+    observation = ToolObservation(
+        call_index=1,
+        agent="single",
+        tool="wl_get_logs",
+        arguments={"namespace": "train-ticket", "pod": "ts-basic-service-abc"},
+        status=ToolStatus.SUCCESS,
+        executed=True,
+        evidence_ids=["ev-1"],
+        output_text="ERROR could not resolve",
+        evidence_resources=["ts-basic-service-abc"],
+    )
+    assert compute_closure(label, [observation])["evidence_closure"] == 1
+    wrong_service = ToolObservation(
+        call_index=1,
+        agent="single",
+        tool="wl_get_logs",
+        arguments={"namespace": "train-ticket", "pod": "frontend-abc"},
+        status=ToolStatus.SUCCESS,
+        executed=True,
+        evidence_ids=["ev-1"],
+        output_text="ERROR could not resolve",
+        evidence_resources=["frontend-abc"],
+    )
+    assert compute_closure(label, [wrong_service])["evidence_closure"] == 0

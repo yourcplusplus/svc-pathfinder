@@ -17,6 +17,8 @@
   ],
   "missing_required_kinds": [],
   "evidence_closure": null,
+  "required_evidence_closure": null,
+  "process_milestone_closure": null,
   "conflict_preserved": false,
   "tool_failure_recovery": false,
   "abstention_correct": 1,

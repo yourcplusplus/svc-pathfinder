@@ -1,0 +1,50 @@
+{
+  "fixtures": 6,
+  "passed_before": 6,
+  "passed_after": 6,
+  "changed": [],
+  "per_fixture": [
+    {
+      "fixture_id": "netpol_deny",
+      "passed_before": true,
+      "passed_after": true,
+      "status_after": "CONFIRMED",
+      "required_closure_after": true
+    },
+    {
+      "fixture_id": "backend_not_ready",
+      "passed_before": true,
+      "passed_after": true,
+      "status_after": "CONFIRMED",
+      "required_closure_after": true
+    },
+    {
+      "fixture_id": "evidence_missing",
+      "passed_before": true,
+      "passed_after": true,
+      "status_after": "INSUFFICIENT_EVIDENCE",
+      "required_closure_after": null
+    },
+    {
+      "fixture_id": "evidence_conflict",
+      "passed_before": true,
+      "passed_after": true,
+      "status_after": "PROBABLE",
+      "required_closure_after": true
+    },
+    {
+      "fixture_id": "tool_failure",
+      "passed_before": true,
+      "passed_after": true,
+      "status_after": "PROBABLE",
+      "required_closure_after": null
+    },
+    {
+      "fixture_id": "no_fault",
+      "passed_before": true,
+      "passed_after": true,
+      "status_after": "INSUFFICIENT_EVIDENCE",
+      "required_closure_after": null
+    }
+  ]
+}
