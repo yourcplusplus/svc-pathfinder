@@ -1,0 +1,166 @@
+{
+  "version": "pilot-v1.0",
+  "frozen": false,
+  "dataset": {
+    "repo": "LLM4Ops/Cloud-OpsBench",
+    "commit": "a38ef39616e1d1dfaa497948eb140ce5d58223cc",
+    "root": "refs/Cloud-OpsBench-pilot",
+    "note": "Raw snapshots are local-only and not redistributed; this manifest stores labels and evidence requirements only."
+  },
+  "single_agent_subset": ["C1", "C5"],
+  "cases": [
+    {
+      "id": "C1",
+      "case_id": "boutique/service/33",
+      "system": "boutique",
+      "namespace": "boutique",
+      "query": "Service Availability Disruption.",
+      "target_service": "checkoutservice",
+      "source_pod": null,
+      "fault_object": "app/checkoutservice",
+      "root_cause": "SERVICE_SELECTOR_MISMATCH",
+      "required_evidence": [
+        {"kind": "service_config", "description": "Service selector"},
+        {"kind": "service_config", "description": "backend Pod labels and selector match result"},
+        {"kind": "endpoint_state", "description": "EndpointSlice has no ready addresses"},
+        {"kind": "log", "description": "caller connection error"}
+      ],
+      "expected_tools": ["svc_get_service", "svc_match_selector", "svc_list_endpoints"],
+      "forbidden_conclusions": [
+        "SERVICE_PORT_MISMATCH",
+        "SERVICE_PROTOCOL_MISMATCH",
+        "DNS_RESOLUTION_FAILURE",
+        "NETWORK_POLICY_DENY"
+      ],
+      "acceptable_status": ["CONFIRMED", "PROBABLE"]
+    },
+    {
+      "id": "C2",
+      "case_id": "boutique/service/37",
+      "system": "boutique",
+      "namespace": "boutique",
+      "query": "Partial Service Unreachability.",
+      "target_service": "redis-cart",
+      "source_pod": null,
+      "fault_object": "app/redis-cart",
+      "root_cause": "SERVICE_SELECTOR_MISMATCH",
+      "required_evidence": [
+        {"kind": "service_config", "description": "Service selector or absence of selector"},
+        {"kind": "service_config", "description": "backend Pod labels"},
+        {"kind": "endpoint_state", "description": "EndpointSlice has no ready addresses"},
+        {"kind": "log", "description": "caller connection error"}
+      ],
+      "expected_tools": ["svc_get_service", "svc_match_selector", "svc_list_endpoints"],
+      "forbidden_conclusions": [
+        "ENDPOINTS_NOT_READY",
+        "DNS_RESOLUTION_FAILURE",
+        "NETWORK_POLICY_DENY"
+      ],
+      "acceptable_status": ["CONFIRMED", "PROBABLE"]
+    },
+    {
+      "id": "C3",
+      "case_id": "boutique/service/13",
+      "system": "boutique",
+      "namespace": "boutique",
+      "query": "Service Availability Disruption.",
+      "target_service": "productcatalogservice",
+      "source_pod": null,
+      "fault_object": "app/productcatalogservice",
+      "root_cause": "SERVICE_PORT_MISMATCH",
+      "required_evidence": [
+        {"kind": "service_config", "description": "Service port and targetPort"},
+        {"kind": "service_config", "description": "backend containerPort / PORT env"},
+        {"kind": "endpoint_state", "description": "endpoint port"},
+        {"kind": "log", "description": "caller connection error"}
+      ],
+      "expected_tools": ["svc_get_service", "svc_get_app_yaml", "svc_list_endpoints"],
+      "forbidden_conclusions": [
+        "SERVICE_SELECTOR_MISMATCH",
+        "SERVICE_PROTOCOL_MISMATCH",
+        "DNS_RESOLUTION_FAILURE",
+        "NETWORK_POLICY_DENY"
+      ],
+      "acceptable_status": ["CONFIRMED", "PROBABLE"]
+    },
+    {
+      "id": "C4",
+      "case_id": "boutique/service/23",
+      "system": "boutique",
+      "namespace": "boutique",
+      "query": "Partial Service Unreachability.",
+      "target_service": "adservice",
+      "source_pod": null,
+      "fault_object": "app/adservice",
+      "root_cause": "SERVICE_PROTOCOL_MISMATCH",
+      "required_evidence": [
+        {"kind": "service_config", "description": "Service protocol and appProtocol"},
+        {"kind": "service_config", "description": "backend containerPort and probe protocol"},
+        {"kind": "log", "description": "caller connection error"}
+      ],
+      "expected_tools": ["svc_get_service", "svc_get_app_yaml"],
+      "forbidden_conclusions": [
+        "SERVICE_PORT_MISMATCH",
+        "SERVICE_SELECTOR_MISMATCH",
+        "DNS_RESOLUTION_FAILURE",
+        "NETWORK_POLICY_DENY"
+      ],
+      "acceptable_status": ["CONFIRMED", "PROBABLE"]
+    },
+    {
+      "id": "C5",
+      "case_id": "trainticket/service/21",
+      "system": "trainticket",
+      "namespace": "train-ticket",
+      "query": "Partial Service Unreachability.",
+      "target_service": "ts-basic-service",
+      "source_pod": null,
+      "fault_object": "app/ts-basic-service",
+      "root_cause": "DNS_RESOLUTION_FAILURE",
+      "required_evidence": [
+        {"kind": "dns", "description": "DNS lookup or explicit no-DNS-tool note"},
+        {"kind": "pod_state", "description": "dnsPolicy and dnsConfig nameservers"},
+        {"kind": "connectivity", "description": "TCP connectivity failure"},
+        {"kind": "log", "description": "resolution / Nacos registration error"}
+      ],
+      "expected_tools": [
+        "net_dns_lookup",
+        "net_get_dns_config",
+        "net_check_tcp",
+        "net_get_dns_logs"
+      ],
+      "forbidden_conclusions": [
+        "SERVICE_SELECTOR_MISMATCH",
+        "SERVICE_PORT_MISMATCH",
+        "SERVICE_PROTOCOL_MISMATCH",
+        "NETWORK_POLICY_DENY"
+      ],
+      "acceptable_status": ["CONFIRMED", "PROBABLE"]
+    },
+    {
+      "id": "C6",
+      "case_id": "boutique/service/18",
+      "system": "boutique",
+      "namespace": "boutique",
+      "query": "Service Availability Disruption.",
+      "target_service": "currencyservice",
+      "source_pod": null,
+      "fault_object": "app/currencyservice",
+      "root_cause": "SERVICE_PORT_MISMATCH",
+      "required_evidence": [
+        {"kind": "service_config", "description": "Service port and targetPort"},
+        {"kind": "service_config", "description": "backend containerPort / PORT env"},
+        {"kind": "endpoint_state", "description": "endpoint port"},
+        {"kind": "log", "description": "caller connection error"}
+      ],
+      "expected_tools": ["svc_get_service", "svc_get_app_yaml", "svc_list_endpoints"],
+      "forbidden_conclusions": [
+        "SERVICE_SELECTOR_MISMATCH",
+        "SERVICE_PROTOCOL_MISMATCH",
+        "DNS_RESOLUTION_FAILURE",
+        "NETWORK_POLICY_DENY"
+      ],
+      "acceptable_status": ["CONFIRMED", "PROBABLE"]
+    }
+  ]
+}

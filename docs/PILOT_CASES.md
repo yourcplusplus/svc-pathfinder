@@ -258,26 +258,59 @@ serverAddr='nacos-0.nacos-headless.train-ticket.svc.cluster.local:8848,...'
 
 ---
 
-### C6 — `trainticket/service/22`
+### C6 — `boutique/service/18`
 
 | 字段 | 值 |
 |---|---|
-| Query | Partial Service Unreachability. |
-| 根因 | `service_dns_resolution_failure` |
-| 对象 | `app/ts-cancel-service` |
-| 期望分类 | `DNS_RESOLUTION_FAILURE` |
-| 数据状态 | milestone/metadata 已验证；`tool_cache` 待 Phase 1 拉取并校验（约 2.8 MB） |
+| Query | Service Availability Disruption. |
+| 根因 | `service_port_mapping_mismatch` |
+| 对象 | `app/currencyservice` |
+| 期望分类 | `SERVICE_PORT_MISMATCH` |
+| 数据状态 | `tool_cache` 310 KB、`k8s_states` 204 KB、milestone 完整（已本地校验） |
 
-选择理由：`ts-cancel-service` 是较边缘的业务服务，调用方少，拓扑噪声低于 `ts-gateway-service` / `ts-order-service`。
+实测证据链：
 
-与 C5 的差异：
+```yaml
+# Service
+spec:
+  selector: {app: currencyservice}
+  ports:
+  - name: grpc
+    port: 7000
+    targetPort: grpc-api       # <-- 命名端口
+# Deployment
+containers:
+- name: server
+  ports:
+  - containerPort: 7000        # 没有 name: grpc-api
+```
 
-- C5 是 `ts-basic-service`（被多个服务调用）；
-- C6 是 `ts-cancel-service`（调用链更短），用于检验 Agent 不依赖服务名先验。
+```text
+Endpoints currencyservice: <none>
+```
 
-必需证据 / 禁止结论：同 C5（把对象换成 `ts-cancel-service`）。
+关键点：`port` 是 7000，`targetPort` 是命名端口 `grpc-api`；backend 的 containerPort 没有对应名字，命名端口无法解析，Endpoints 为空。Agent 必须识别“命名 targetPort 未在容器端口名中定义”，不能只比较数字。
 
-备选：`trainticket/service/24`（ts-food-service）、`trainticket/service/27`（ts-order-service）。
+必需证据：
+
+1. Service `port` 与 `targetPort`（字符串命名端口）；
+2. backend containerPort 及其 `name`；
+3. Endpoints 为空（命名端口无法解析）；
+4. caller 的连接错误日志。
+
+禁止结论：
+
+- `SERVICE_SELECTOR_MISMATCH`（selector 实际匹配）
+- `SERVICE_PROTOCOL_MISMATCH`
+- `DNS_RESOLUTION_FAILURE`
+- `NETWORK_POLICY_DENY`
+
+可接受诊断：`CONFIRMED` + `SERVICE_PORT_MISMATCH`，报告写出 `targetPort=grpc-api` 未匹配任何 containerPort name。
+
+为什么选它而不是第二个 DNS case：
+
+- C5 已覆盖 DNS；C6 用命名 `targetPort` 增加 port mapping 的第二种形态（数值 targetPort vs 命名 targetPort）；
+- 6 个 case 全部有完整本地数据，避免把未下载/截断的数据带入正式评测。
 
 ---
 
@@ -338,7 +371,7 @@ Phase 1 结束前生成 `eval/cases/pilot.json`，每个 case 只含：
 - `tool_cache.json` sha256（若本地存在）；
 - `k8s_states.json` sha256（若本地存在）。
 
-缺失/截断的文件（如 C6）在 Phase 1 拉取后补齐；校验失败则换备选 case，不修改原始数据。
+缺失/截断的文件在 Phase 1 拉取后补齐；校验失败则换备选 case，不修改原始数据。当前 6 个 pilot 均已补齐并记录 hash。
 
 ## 4. 两个专项 Fixture（确定性，不计入 24 runs）
 

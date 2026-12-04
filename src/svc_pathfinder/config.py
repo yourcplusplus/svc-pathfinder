@@ -24,7 +24,7 @@ class RuntimeConfig:
     context_window: int = 32_000
     compaction_threshold_pct: float = 0.75
 
-    dataset_root: Path = field(default_factory=lambda: Path("refs/Cloud-OpsBench"))
+    dataset_root: Path = field(default_factory=lambda: Path("refs/Cloud-OpsBench-pilot"))
     artifacts_dir: Path = field(default_factory=lambda: Path("artifacts"))
 
     @classmethod
@@ -41,6 +41,6 @@ class RuntimeConfig:
             retry_transient=int(os.getenv("SVCPATH_RETRY_TRANSIENT", "1")),
             context_window=int(os.getenv("SVCPATH_CONTEXT_WINDOW", "32000")),
             compaction_threshold_pct=float(os.getenv("SVCPATH_COMPACTION_THRESHOLD_PCT", "0.75")),
-            dataset_root=Path(os.getenv("SVCPATH_DATASET_ROOT", "refs/Cloud-OpsBench")),
+            dataset_root=Path(os.getenv("SVCPATH_DATASET_ROOT", "refs/Cloud-OpsBench-pilot")),
             artifacts_dir=Path(os.getenv("SVCPATH_ARTIFACTS_DIR", "artifacts")),
         )

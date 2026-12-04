@@ -1,0 +1,340 @@
+"""The single agent loop shared by the coordinator and all specialists."""
+
+from __future__ import annotations
+
+import json
+from typing import Any, Protocol
+
+from pydantic import BaseModel, Field, ValidationError
+
+from svc_pathfinder.config import RuntimeConfig
+from svc_pathfinder.runtime.context import ContextAssembler, estimate_tokens, truncate_tool_output
+from svc_pathfinder.runtime.guardrails import (
+    CapabilityRegistry,
+    GuardCounters,
+    RepeatedCallGuard,
+    RunBudget,
+    ToolExecutor,
+    ToolGuard,
+)
+from svc_pathfinder.runtime.memory import (
+    EvidenceStore,
+    HandoffBuilder,
+    SessionMemory,
+    WorkingMemory,
+    task_to_text,
+)
+from svc_pathfinder.runtime.schema import (
+    AgentStatus,
+    Contradiction,
+    Evidence,
+    Finding,
+    RootCauseCategory,
+    SpecialistResult,
+    SpecialistTask,
+    ToolCallRecord,
+)
+from svc_pathfinder.tools.contracts import DiagnosticBackend
+from svc_pathfinder.tools.registry import ToolRegistry
+
+
+class LLMToolCall(BaseModel):
+    id: str
+    name: str
+    arguments: dict[str, Any] = Field(default_factory=dict)
+
+
+class LLMResponse(BaseModel):
+    content: str = ""
+    tool_calls: list[LLMToolCall] = Field(default_factory=list)
+    input_tokens: int = 0
+    output_tokens: int = 0
+
+
+class LLMClient(Protocol):
+    async def complete(
+        self,
+        messages: list[dict[str, Any]],
+        tools: list[dict[str, Any]],
+        tool_choice: str,
+    ) -> LLMResponse: ...
+
+
+class ScriptedLLM:
+    """Deterministic test double: returns pre-baked responses in order."""
+
+    def __init__(self, responses: list[LLMResponse]) -> None:
+        self._responses = list(responses)
+        self.calls: list[dict[str, Any]] = []
+
+    async def complete(
+        self,
+        messages: list[dict[str, Any]],
+        tools: list[dict[str, Any]],
+        tool_choice: str,
+    ) -> LLMResponse:
+        self.calls.append({"messages": messages, "tools": tools, "tool_choice": tool_choice})
+        if not self._responses:
+            raise RuntimeError("ScriptedLLM ran out of responses")
+        return self._responses.pop(0)
+
+
+class AgentSpec(Protocol):
+    name: str
+    system_prompt: str
+    allowed_tools: frozenset[str]
+    max_steps: int
+    max_tool_calls: int
+
+
+class FinalFinding(BaseModel):
+    hypothesis: RootCauseCategory
+    confidence: float = Field(ge=0.0, le=1.0)
+    explanation: str
+    evidence_ids: list[str] = Field(min_length=1)
+
+
+class SpecialistFinal(BaseModel):
+    status: AgentStatus = AgentStatus.SUCCESS
+    findings: list[FinalFinding] = Field(default_factory=list)
+    open_questions: list[str] = Field(default_factory=list)
+    contradictions: list[str] = Field(default_factory=list)
+
+
+def _strip_fences(text: str) -> str:
+    clean = text.strip()
+    if clean.startswith("```"):
+        clean = clean.split("```")[1]
+        if clean.startswith("json"):
+            clean = clean[4:]
+    return clean.strip()
+
+
+def parse_final(content: str) -> SpecialistFinal:
+    return SpecialistFinal.model_validate(json.loads(_strip_fences(content)))
+
+
+class AgentLoop:
+    def __init__(
+        self,
+        *,
+        llm: LLMClient,
+        backend: DiagnosticBackend,
+        registry: ToolRegistry,
+        config: RuntimeConfig | None = None,
+        session: SessionMemory | None = None,
+    ) -> None:
+        self.llm = llm
+        self.backend = backend
+        self.registry = registry
+        self.config = config or RuntimeConfig()
+        self.session = session or SessionMemory()
+
+    async def run(self, task: SpecialistTask, spec: AgentSpec) -> SpecialistResult:
+        budget = RunBudget(
+            max_steps=min(spec.max_steps, self.config.max_steps),
+            max_tool_calls=min(spec.max_tool_calls, self.config.max_tool_calls),
+            max_input_tokens=self.config.max_input_tokens,
+            max_output_tokens=self.config.max_output_tokens,
+            wall_clock_seconds=self.config.wall_clock_seconds,
+        )
+        counters = GuardCounters()
+        guard = ToolGuard(
+            CapabilityRegistry({spec.name: spec.allowed_tools}),
+            self.registry,
+            incident_namespace=task.namespace,
+            counters=counters,
+        )
+        executor = ToolExecutor(
+            self.backend,
+            self.registry,
+            guard,
+            budget,
+            RepeatedCallGuard(),
+            retry_transient=self.config.retry_transient,
+        )
+        assembler = ContextAssembler(
+            context_window=self.config.context_window,
+            compaction_threshold_pct=self.config.compaction_threshold_pct,
+        )
+
+        store = EvidenceStore()
+        working = WorkingMemory(objective=task.symptom)
+        history: list[dict[str, Any]] = []
+        tool_records: list[ToolCallRecord] = []
+        final: SpecialistFinal | None = None
+        error: str | None = None
+        snapshots = 0
+        force_final = False
+
+        self.session.append(
+            "run_start",
+            spec.name,
+            {"incident_id": task.incident_id, "target": task.target.model_dump()},
+        )
+
+        for step in range(budget.max_steps):
+            if budget.exhausted_reason():
+                error = budget.exhausted_reason()
+                break
+            budget.note_step()
+            bundle = assembler.build(
+                system_prompt=spec.system_prompt,
+                task_text=task_to_text(task),
+                history=history,
+                evidence=store.all(),
+            )
+            snapshots += 1
+            tool_choice = "none" if force_final or step == budget.max_steps - 1 else "auto"
+            tools = self.registry.schemas(spec.allowed_tools) if tool_choice == "auto" else []
+            try:
+                response = await self.llm.complete(bundle.messages, tools, tool_choice)
+            except Exception as exc:
+                error = f"LLM_ERROR: {type(exc).__name__}: {exc}"
+                self.session.append("error", spec.name, {"error": error})
+                break
+
+            budget.note_llm_call(
+                response.input_tokens
+                or sum(estimate_tokens(str(m.get("content", ""))) for m in bundle.messages),
+                response.output_tokens or estimate_tokens(response.content),
+            )
+            self.session.append(
+                "llm_call",
+                spec.name,
+                {"step": step, "tool_calls": [c.name for c in response.tool_calls]},
+            )
+
+            if not response.tool_calls:
+                try:
+                    final = parse_final(response.content)
+                except (json.JSONDecodeError, ValidationError, IndexError) as exc:
+                    error = f"MODEL_OUTPUT_INVALID: {exc}"
+                    self.session.append("error", spec.name, {"error": error})
+                break
+
+            history.append(
+                {
+                    "role": "assistant",
+                    "content": response.content,
+                    "tool_calls": [
+                        {"id": c.id, "name": c.name, "arguments": c.arguments}
+                        for c in response.tool_calls
+                    ],
+                }
+            )
+
+            for call in response.tool_calls:
+                execution = await executor.execute(spec.name, call.name, call.arguments)
+                tool_records.append(execution.record)
+                if execution.evidence is not None:
+                    store.add(execution.evidence)
+                    working.add_evidence(execution.evidence.id)
+                    self.session.add_evidence(execution.evidence)
+                history.append(
+                    {
+                        "role": "tool",
+                        "tool_call_id": call.id,
+                        "name": call.name,
+                        "content": self._tool_content(execution.result, execution.record),
+                    }
+                )
+                if not execution.record.executed and execution.record.error_code == "BUDGET_EXHAUSTED":
+                    force_final = True
+                    break
+
+        if final is None and error is None:
+            error = (
+                "STEP_BUDGET_EXHAUSTED"
+                if budget.usage.steps >= budget.max_steps
+                else "NO_FINAL_ANSWER"
+            )
+
+        findings: list[Finding] = []
+        open_questions: list[str] = []
+        contradiction_strings: list[str] = []
+        contradiction_objects: list[Contradiction] = []
+        status = AgentStatus.PARTIAL
+        if final is not None:
+            status = final.status
+            open_questions = list(final.open_questions)
+            contradiction_strings = list(final.contradictions)
+            for raw in final.findings:
+                known_ids = [i for i in raw.evidence_ids if store.maybe_get(i) is not None]
+                if not known_ids:
+                    open_questions.append(
+                        f"finding {raw.hypothesis.value} cited unknown evidence ids"
+                    )
+                    status = AgentStatus.PARTIAL
+                    continue
+                findings.append(
+                    Finding(
+                        agent=spec.name,
+                        hypothesis=raw.hypothesis,
+                        confidence=raw.confidence,
+                        explanation=raw.explanation,
+                        evidence_ids=known_ids,
+                        target=task.target,
+                    )
+                )
+        contradiction_objects = [
+            Contradiction(summary=c, evidence_ids=[]) for c in contradiction_strings
+        ]
+        if error and status == AgentStatus.SUCCESS:
+            status = AgentStatus.PARTIAL
+
+        handoff = HandoffBuilder.build(
+            objective=task.symptom,
+            findings=[
+                (f.hypothesis, f.explanation, f.evidence_ids)
+                for f in findings
+                if f.confidence >= 0.7
+            ],
+            open_questions=open_questions,
+            contradictions=contradiction_strings,
+            recommended_next_checks=[],
+            evidence_ids=store.ids(),
+        )
+
+        result = SpecialistResult(
+            agent=spec.name,
+            status=status,
+            findings=findings,
+            evidence=store.all(),
+            contradictions=contradiction_objects,
+            open_questions=open_questions,
+            tool_calls=tool_records,
+            handoff=handoff,
+            budget_used=budget.snapshot(),
+            error=error,
+        )
+        self.session.append(
+            "run_end",
+            spec.name,
+            {
+                "status": status.value,
+                "findings": [f.hypothesis.value for f in findings],
+                "tool_calls": len(tool_records),
+                "error": error,
+                "context_snapshots": snapshots,
+            },
+            evidence_ids=store.ids(),
+        )
+        return result
+
+    @staticmethod
+    def _tool_content(result, record: ToolCallRecord) -> str:
+        if result is None:
+            return json.dumps(
+                {"status": record.status.value, "error": record.error_message},
+                ensure_ascii=False,
+            )
+        payload = {
+            "status": result.status.value,
+            "summary": result.summary,
+            "data": result.data,
+            "error": result.error_message,
+        }
+        text = json.dumps(payload, ensure_ascii=False, default=str)
+        trimmed, _ = truncate_tool_output(text)
+        return trimmed

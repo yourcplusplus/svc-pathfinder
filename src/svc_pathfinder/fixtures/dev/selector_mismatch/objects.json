@@ -1,0 +1,53 @@
+{
+  "case_id": "dev/selector_mismatch",
+  "namespace": "shop",
+  "timestamp": "2026-01-01T00:00:00Z",
+  "services": {
+    "payments": {
+      "name": "payments",
+      "namespace": "shop",
+      "selector": {"app": "payments"},
+      "ports": [{"name": "http", "port": 8080, "targetPort": 8080, "protocol": "TCP"}],
+      "type": "ClusterIP",
+      "clusterIP": "10.96.0.10"
+    }
+  },
+  "endpoints": {
+    "payments": {"addresses": []}
+  },
+  "pods": {
+    "payments-1": {
+      "name": "payments-1",
+      "namespace": "shop",
+      "labels": {"app": "payment"},
+      "phase": "Running",
+      "ready": true,
+      "containerPorts": [8080]
+    },
+    "checkout-1": {
+      "name": "checkout-1",
+      "namespace": "shop",
+      "labels": {"app": "checkout"},
+      "phase": "Running",
+      "ready": true,
+      "containerPorts": [8080]
+    }
+  },
+  "app_yaml": {
+    "payments": "apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: payments\n  namespace: shop\nspec:\n  selector:\n    matchLabels:\n      app: payment\n  template:\n    metadata:\n      labels:\n        app: payment\n    spec:\n      containers:\n      - name: server\n        ports:\n        - containerPort: 8080\n---\napiVersion: v1\nkind: Service\nmetadata:\n  name: payments\n  namespace: shop\nspec:\n  selector:\n    app: payments\n  ports:\n  - name: http\n    port: 8080\n    targetPort: 8080\n"
+  },
+  "dependencies": {
+    "payments": {"upstream": ["checkout"], "downstream": []}
+  },
+  "events": [],
+  "logs": {
+    "checkout-1": "2026-01-01T00:00:00Z ERROR rpc error: code = Unavailable desc = no endpoints available for service payments"
+  },
+  "networkpolicies": [],
+  "connectivity": [
+    {"from": "checkout-1", "host": "payments", "port": 8080, "result": "refused", "latency_ms": 2}
+  ],
+  "dns": [
+    {"from": "checkout-1", "host": "payments", "result": "RESOLVED", "addresses": ["10.96.0.10"]}
+  ]
+}

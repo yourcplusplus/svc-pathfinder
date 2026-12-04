@@ -1,0 +1,330 @@
+"""DNS and Network tools, including a deterministic NetworkPolicy evaluator."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Any
+
+from svc_pathfinder.runtime.schema import EvidenceKind, ResourceRef, ToolStatus, TrustLevel
+from svc_pathfinder.tools.contracts import (
+    CheckTcpArgs,
+    DiagnosticBackend,
+    DiagnosticTool,
+    DnsLookupArgs,
+    EvaluatePolicyArgs,
+    GetDnsConfigArgs,
+    GetDnsLogsArgs,
+    GetNetworkPoliciesArgs,
+    ToolResult,
+)
+
+
+def _labels_match(selector: dict[str, str] | None, labels: dict[str, str]) -> bool:
+    if not selector:
+        return True  # empty selector matches everything in Kubernetes
+    return all(labels.get(k) == v for k, v in selector.items())
+
+
+@dataclass(frozen=True)
+class PolicyDecision:
+    decision: str  # ALLOW | DENY | NO_POLICY
+    matched_policy: str | None
+    matched_rule_index: int | None
+    reason: str
+
+
+def evaluate_ingress(
+    policies: list[dict[str, Any]],
+    *,
+    backend_pod_labels: dict[str, str],
+    source_pod_labels: dict[str, str],
+    source_namespace: str,
+    namespace_labels: dict[str, str],
+    port: int,
+    protocol: str = "TCP",
+) -> PolicyDecision:
+    selecting = [p for p in policies if _labels_match(p.get("podSelector"), backend_pod_labels)]
+    if not selecting:
+        return PolicyDecision("NO_POLICY", None, None, "no NetworkPolicy selects the backend pod")
+
+    ingress_policies = [
+        p for p in selecting if "Ingress" in (p.get("policyTypes") or ["Ingress"])
+    ]
+    if not ingress_policies:
+        return PolicyDecision(
+            "NO_POLICY", None, None, "selecting policies do not restrict ingress"
+        )
+
+    for policy in ingress_policies:
+        rules = policy.get("ingress")
+        if not rules:
+            return PolicyDecision(
+                "DENY",
+                policy.get("name"),
+                None,
+                f"policy {policy.get('name')} selects the backend and has an empty ingress list",
+            )
+        for idx, rule in enumerate(rules):
+            if _rule_allows(
+                rule,
+                source_pod_labels=source_pod_labels,
+                source_namespace=source_namespace,
+                namespace_labels=namespace_labels,
+                port=port,
+                protocol=protocol,
+            ):
+                return PolicyDecision(
+                    "ALLOW",
+                    policy.get("name"),
+                    idx,
+                    f"policy {policy.get('name')} rule {idx} allows the source on {port}/{protocol}",
+                )
+
+    first = ingress_policies[0]
+    return PolicyDecision(
+        "DENY",
+        first.get("name"),
+        None,
+        f"policy {first.get('name')} selects the backend but no ingress rule allows the source",
+    )
+
+
+def _rule_allows(
+    rule: dict[str, Any],
+    *,
+    source_pod_labels: dict[str, str],
+    source_namespace: str,
+    namespace_labels: dict[str, str],
+    port: int,
+    protocol: str,
+) -> bool:
+    # Ports: empty means all ports.
+    ports = rule.get("ports") or []
+    if ports:
+        port_ok = any(
+            int(p.get("port", -1)) == port and str(p.get("protocol", "TCP")).upper() == protocol.upper()
+            for p in ports
+        )
+        if not port_ok:
+            return False
+
+    from_items = rule.get("from") or []
+    if not from_items:
+        return True  # all sources allowed (subject to ports)
+
+    for item in from_items:
+        pod_sel = item.get("podSelector")
+        ns_sel = item.get("namespaceSelector")
+        if pod_sel is not None and ns_sel is not None:
+            if (
+                _labels_match(pod_sel, source_pod_labels)
+                and _labels_match(ns_sel.get("matchLabels"), namespace_labels)
+                and source_namespace == ns_sel.get("namespace", source_namespace)
+            ):
+                return True
+        elif pod_sel is not None:
+            if _labels_match(pod_sel, source_pod_labels):
+                return True
+        elif ns_sel is not None:
+            if _labels_match(ns_sel.get("matchLabels"), namespace_labels):
+                return True
+    return False
+
+
+class NetDnsLookup(DiagnosticTool):
+    name = "net_dns_lookup"
+    description = "Resolve a Service name from a source Pod; reports RESOLVED / NXDOMAIN / SERVFAIL / TIMEOUT."
+    args_model = DnsLookupArgs
+    evidence_kind = EvidenceKind.DNS
+
+    def run(self, backend: DiagnosticBackend, args: DnsLookupArgs) -> ToolResult:
+        entry = backend.dns_lookup(args.namespace, args.from_pod, args.host)
+        result = str(entry.get("result", "NO_DATA"))
+        addrs = entry.get("addresses") or []
+        summary = f"DNS {args.from_pod} -> {args.host}: {result}"
+        if addrs:
+            summary += f" [{', '.join(map(str, addrs))}]"
+        return ToolResult(
+            status=ToolStatus.SUCCESS,
+            summary=summary,
+            source=backend.source,
+            timestamp=backend.timestamp,
+            resource=ResourceRef(kind="DNSQuery", namespace=args.namespace, name=args.host),
+            trust_level=TrustLevel.DERIVED,
+            data=entry,
+        )
+
+
+class NetGetDnsConfig(DiagnosticTool):
+    name = "net_get_dns_config"
+    description = "Read a Pod/Deployment dnsPolicy and dnsConfig nameservers/searches/options."
+    args_model = GetDnsConfigArgs
+    evidence_kind = EvidenceKind.POD_STATE
+
+    def run(self, backend: DiagnosticBackend, args: GetDnsConfigArgs) -> ToolResult:
+        cfg = backend.get_dns_config(args.namespace, args.name)
+        if not cfg:
+            return ToolResult(
+                status=ToolStatus.NO_DATA,
+                summary=f"no explicit DNS configuration for {args.namespace}/{args.name}",
+                source=backend.source,
+                timestamp=backend.timestamp,
+                resource=ResourceRef(kind="Pod", namespace=args.namespace, name=args.name),
+            )
+        nameservers = (cfg.get("dnsConfig") or {}).get("nameservers") or []
+        summary = (
+            f"{args.namespace}/{args.name} dnsPolicy={cfg.get('dnsPolicy')} "
+            f"nameservers={nameservers or '<default>'}"
+        )
+        return ToolResult(
+            status=ToolStatus.SUCCESS,
+            summary=summary,
+            source=backend.source,
+            timestamp=backend.timestamp,
+            resource=ResourceRef(kind="Pod", namespace=args.namespace, name=args.name),
+            trust_level=TrustLevel.AUTHORITATIVE,
+            data=cfg,
+        )
+
+
+class NetGetDnsLogs(DiagnosticTool):
+    name = "net_get_dns_logs"
+    description = "Read DNS/CoreDNS-related error logs for a query name."
+    args_model = GetDnsLogsArgs
+    evidence_kind = EvidenceKind.LOG
+    timeout_seconds = 10
+
+    def run(self, backend: DiagnosticBackend, args: GetDnsLogsArgs) -> ToolResult:
+        logs = backend.get_dns_logs(args.namespace, args.query_name, args.since_seconds)
+        if not logs:
+            return ToolResult(
+                status=ToolStatus.NO_DATA,
+                summary=f"no DNS logs for {args.query_name}",
+                source=backend.source,
+                timestamp=backend.timestamp,
+                resource=ResourceRef(
+                    kind="DNSQuery", namespace=args.namespace, name=args.query_name
+                ),
+            )
+        lines = logs.splitlines()
+        summary = f"DNS logs for {args.query_name}: {len(lines)} lines"
+        return ToolResult(
+            status=ToolStatus.SUCCESS,
+            summary=summary,
+            source=backend.source,
+            timestamp=backend.timestamp,
+            resource=ResourceRef(kind="DNSQuery", namespace=args.namespace, name=args.query_name),
+            trust_level=TrustLevel.UNTRUSTED,
+            data=logs,
+        )
+
+
+class NetCheckTcp(DiagnosticTool):
+    name = "net_check_tcp"
+    description = "Test TCP connectivity from a source Pod to host:port."
+    args_model = CheckTcpArgs
+    evidence_kind = EvidenceKind.CONNECTIVITY
+    timeout_seconds = 10
+
+    def run(self, backend: DiagnosticBackend, args: CheckTcpArgs) -> ToolResult:
+        entry = backend.check_tcp(args.namespace, args.from_pod, args.host, args.port)
+        result = str(entry.get("result", "NO_DATA"))
+        latency = entry.get("latency_ms")
+        summary = f"TCP {args.from_pod} -> {args.host}:{args.port}: {result}"
+        if latency is not None:
+            summary += f" ({latency}ms)"
+        return ToolResult(
+            status=ToolStatus.SUCCESS,
+            summary=summary,
+            source=backend.source,
+            timestamp=backend.timestamp,
+            resource=ResourceRef(
+                kind="TCPCheck", namespace=args.namespace, name=f"{args.host}:{args.port}"
+            ),
+            trust_level=TrustLevel.DERIVED,
+            data=entry,
+        )
+
+
+class NetGetNetworkPolicies(DiagnosticTool):
+    name = "net_get_network_policies"
+    description = "List NetworkPolicies in the namespace (ingress/egress rules)."
+    args_model = GetNetworkPoliciesArgs
+    evidence_kind = EvidenceKind.NETWORK_POLICY
+
+    def run(self, backend: DiagnosticBackend, args: GetNetworkPoliciesArgs) -> ToolResult:
+        policies = backend.get_network_policies(args.namespace, args.pod_selector)
+        summary = f"{len(policies)} NetworkPolicy object(s) in {args.namespace}"
+        if policies:
+            summary += ": " + ", ".join(p.get("name", "?") for p in policies[:5])
+        return ToolResult(
+            status=ToolStatus.SUCCESS if policies else ToolStatus.NO_DATA,
+            summary=summary,
+            source=backend.source,
+            timestamp=backend.timestamp,
+            resource=ResourceRef(kind="NetworkPolicy", namespace=args.namespace, name="*"),
+            trust_level=TrustLevel.AUTHORITATIVE,
+            data=policies,
+        )
+
+
+class NetEvaluatePolicy(DiagnosticTool):
+    name = "net_evaluate_policy"
+    description = (
+        "Deterministically evaluate whether NetworkPolicies allow the source Pod to reach the "
+        "backend Pod on a port. Returns ALLOW / DENY / NO_POLICY with the matched policy and rule."
+    )
+    args_model = EvaluatePolicyArgs
+    evidence_kind = EvidenceKind.NETWORK_POLICY
+
+    def run(self, backend: DiagnosticBackend, args: EvaluatePolicyArgs) -> ToolResult:
+        backend_pod = backend.get_pod(args.namespace, args.backend_pod)
+        source_pod = backend.get_pod(args.namespace, args.source_pod)
+        if not backend_pod or not source_pod:
+            missing = args.backend_pod if not backend_pod else args.source_pod
+            return ToolResult(
+                status=ToolStatus.NO_DATA,
+                summary=f"Pod {args.namespace}/{missing} not found; cannot evaluate policy",
+                source=backend.source,
+                timestamp=backend.timestamp,
+                resource=ResourceRef(
+                    kind="NetworkPolicy", namespace=args.namespace, name="*"
+                ),
+                error_code="NOT_FOUND",
+            )
+        policies = backend.get_network_policies(args.namespace)
+        decision = evaluate_ingress(
+            policies,
+            backend_pod_labels=backend_pod.get("labels", {}),
+            source_pod_labels=source_pod.get("labels", {}),
+            source_namespace=args.namespace,
+            namespace_labels=backend.namespace_labels(args.namespace),
+            port=args.port,
+            protocol=args.protocol,
+        )
+        summary = (
+            f"{decision.decision}: {args.source_pod} -> {args.backend_pod}:{args.port}/"
+            f"{args.protocol}; {decision.reason}"
+        )
+        return ToolResult(
+            status=ToolStatus.SUCCESS,
+            summary=summary,
+            source=backend.source,
+            timestamp=backend.timestamp,
+            resource=ResourceRef(
+                kind="NetworkPolicy",
+                namespace=args.namespace,
+                name=decision.matched_policy or "*",
+            ),
+            trust_level=TrustLevel.DERIVED,
+            data={
+                "decision": decision.decision,
+                "matched_policy": decision.matched_policy,
+                "matched_rule_index": decision.matched_rule_index,
+                "reason": decision.reason,
+                "backend_pod": args.backend_pod,
+                "source_pod": args.source_pod,
+                "port": args.port,
+                "protocol": args.protocol,
+            },
+        )

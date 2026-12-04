@@ -15,7 +15,7 @@
 | M | C3 `boutique/service/13` | Coordinator + 3 Specialists | 3 | `multi-c3-r{1,2,3}` |
 | M | C4 `boutique/service/23` | Coordinator + 3 Specialists | 3 | `multi-c4-r{1,2,3}` |
 | M | C5 `trainticket/service/21` | Coordinator + 3 Specialists | 3 | `multi-c5-r{1,2,3}` |
-| M | C6 `trainticket/service/22` | Coordinator + 3 Specialists | 3 | `multi-c6-r{1,2,3}` |
+| M | C6 `boutique/service/18` | Coordinator + 3 Specialists | 3 | `multi-c6-r{1,2,3}` |
 | S | C1 `boutique/service/33` | Single Agent（同一 Loop，无 Specialist 拆分） | 3 | `single-c1-r{1,2,3}` |
 | S | C5 `trainticket/service/21` | Single Agent（同一 Loop，无 Specialist 拆分） | 3 | `single-c5-r{1,2,3}` |
 | **合计** | | | **24** | |

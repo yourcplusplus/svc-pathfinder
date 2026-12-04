@@ -1,0 +1,79 @@
+{
+  "case_id": "fixture/degraded_conflict",
+  "namespace": "shop",
+  "timestamp": "2026-01-01T00:00:00Z",
+  "namespaces": {
+    "shop": {"labels": {"team": "untrusted"}}
+  },
+  "services": {
+    "payments": {
+      "name": "payments",
+      "namespace": "shop",
+      "selector": {"app": "payments"},
+      "ports": [{"name": "http", "port": 8080, "targetPort": 8080, "protocol": "TCP"}],
+      "type": "ClusterIP",
+      "clusterIP": "10.96.0.10"
+    }
+  },
+  "endpoints": {
+    "payments": {
+      "addresses": [
+        {"ip": "10.1.0.5", "port": 8080, "ready": true, "targetRef": {"kind": "Pod", "name": "payments-1"}}
+      ]
+    }
+  },
+  "pods": {
+    "payments-1": {
+      "name": "payments-1",
+      "namespace": "shop",
+      "labels": {"app": "payments"},
+      "phase": "Running",
+      "ready": false,
+      "failing_probe": "Readiness",
+      "restarts": 0,
+      "containerPorts": [8080],
+      "conditions": [
+        {"type": "Ready", "status": "False", "reason": "ContainersNotReady", "message": "readiness probe failed"}
+      ],
+      "containerStatuses": [
+        {"name": "server", "ready": false, "restartCount": 0, "state": {"running": {}}}
+      ]
+    },
+    "checkout-1": {
+      "name": "checkout-1",
+      "namespace": "shop",
+      "labels": {"app": "checkout", "team": "untrusted"},
+      "phase": "Running",
+      "ready": true,
+      "containerPorts": [8080]
+    }
+  },
+  "app_yaml": {
+    "payments": "apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: payments\n  namespace: shop\nspec:\n  selector:\n    matchLabels:\n      app: payments\n  template:\n    metadata:\n      labels:\n        app: payments\n    spec:\n      containers:\n      - name: server\n        ports:\n        - containerPort: 8080\n        readinessProbe:\n          httpGet:\n            path: /healthz\n            port: 8080\n---\napiVersion: v1\nkind: Service\nmetadata:\n  name: payments\n  namespace: shop\nspec:\n  selector:\n    app: payments\n  ports:\n  - name: http\n    port: 8080\n    targetPort: 8080\n    protocol: TCP\n"
+  },
+  "dependencies": {
+    "payments": {"upstream": ["checkout"], "downstream": []}
+  },
+  "events": [
+    {
+      "kind": "Pod",
+      "name": "payments-1",
+      "type": "Warning",
+      "reason": "Unhealthy",
+      "message": "Readiness probe failed: HTTP probe failed with statuscode: 503"
+    }
+  ],
+  "logs": {
+    "payments-1": "2026-01-01T00:00:00Z INFO server listening on :8080\n2026-01-01T00:00:02Z ERROR readiness endpoint returned 503"
+  },
+  "networkpolicies": [],
+  "connectivity": [
+    {"from": "checkout-1", "host": "payments", "port": 8080, "result": "timeout", "latency_ms": 5000}
+  ],
+  "dns": [
+    {"from": "checkout-1", "host": "payments", "result": "RESOLVED", "addresses": ["10.96.0.10"]}
+  ],
+  "dns_config": {
+    "checkout-1": {"dnsPolicy": "ClusterFirst", "dnsConfig": {}}
+  }
+}
