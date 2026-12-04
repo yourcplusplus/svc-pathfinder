@@ -1,0 +1,26 @@
+{
+  "badcase_id": "BC-002",
+  "signature": "boutique/service/23|full_multi|agent_loop|MODEL_OUTPUT_INVALID|model_output_invalid|success",
+  "case_id": "boutique/service/23",
+  "profile": "full_multi",
+  "failure_stage": "agent_loop",
+  "failure_class": "MODEL_OUTPUT_INVALID",
+  "error_code": "MODEL_OUTPUT_INVALID",
+  "top_tool_status": "success",
+  "status": "REGRESSION_VERIFIED",
+  "category": "runtime",
+  "symptom": "finding emitted without evidence_ids; no repair turn",
+  "root_cause": "final JSON schema failure aborted the specialist without a repair request",
+  "expected_behavior": "one repair turn asking for JSON-only output; findings require evidence_ids",
+  "source_type": "historical_run",
+  "source_run_refs": [
+    "eval/results/pilot-v1.0/runs/multi-c4-r1"
+  ],
+  "occurrence_count": 1,
+  "fix_commit": "8f6a0fed551869f6ce031209023cc3dcb343d241",
+  "regression_test": "tests/test_loop.py::test_invalid_output_is_repaired_on_second_try",
+  "regression_kind": "deterministic",
+  "promoted_target": "runtime_regression",
+  "created_at": "2026-12-04T11:20:55.068934+00:00",
+  "last_seen": "2026-12-04T11:20:55.068935+00:00"
+}

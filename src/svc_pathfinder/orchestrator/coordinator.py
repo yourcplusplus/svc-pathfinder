@@ -9,7 +9,8 @@ from svc_pathfinder.config import RuntimeConfig
 from svc_pathfinder.orchestrator.report import build_report
 from svc_pathfinder.orchestrator.verifier import Verdict, rank_finding, verify
 from svc_pathfinder.runtime.loop import AgentLoop, LLMClient
-from svc_pathfinder.runtime.memory import SessionMemory
+from svc_pathfinder.runtime.memory import HandoffBuilder, SessionMemory
+from svc_pathfinder.runtime.profiles import Profile
 from svc_pathfinder.runtime.schema import (
     AgentStatus,
     DiagnosisReport,
@@ -56,6 +57,7 @@ class Coordinator:
         config: RuntimeConfig | None = None,
         parallel: bool = False,
         extra_supporting_kinds: set[EvidenceKind] | None = None,
+        profile: Profile | None = None,
     ) -> None:
         if llm is None and llm_factory is None:
             raise ValueError("Coordinator needs llm or llm_factory")
@@ -66,6 +68,7 @@ class Coordinator:
         self.config = config or RuntimeConfig()
         self.parallel = parallel
         self.extra_supporting_kinds = extra_supporting_kinds
+        self.profile = profile
         self.session = SessionMemory()
 
     def route(self, task: SpecialistTask) -> RouteDecision:
@@ -95,16 +98,19 @@ class Coordinator:
             registry=self.registry,
             config=self.config,
             session=self.session,
+            profile=self.profile,
         )
 
     async def run(self, task: SpecialistTask, provenance: Provenance) -> CoordinatorRun:
         route = self.route(task)
         results: list[SpecialistResult] = []
+        current_task = task
 
         for agent_name in route.specialists:
             spec, agent_cls = _AGENTS[agent_name]
             agent = agent_cls(self._loop_for(agent_name))
-            results.append(await agent.run(task))
+            results.append(await agent.run(current_task))
+            current_task = self._task_with_handoff(task, results)
             if self.config.max_steps <= 0:
                 break
 
@@ -112,7 +118,9 @@ class Coordinator:
         ran = {r.agent for r in results}
         if self._needs_dns(top) and "dns_network" not in ran:
             spec, agent_cls = _AGENTS["dns_network"]
-            results.append(await agent_cls(self._loop_for("dns_network")).run(task))
+            results.append(
+                await agent_cls(self._loop_for("dns_network")).run(current_task)
+            )
 
         verdict = verify(results)
         report = build_report(
@@ -145,3 +153,24 @@ class Coordinator:
         if top.confidence < 0.8:
             return True
         return top.hypothesis.value in {"ENDPOINTS_NOT_READY", "UNKNOWN"}
+
+    def _task_with_handoff(
+        self, base: SpecialistTask, results: list[SpecialistResult]
+    ) -> SpecialistTask:
+        handoff = HandoffBuilder.from_results(
+            objective=base.symptom,
+            results=results,
+            target_port=base.target_port,
+        )
+        self.session.append(
+            "handoff",
+            "coordinator",
+            {
+                "confirmed_facts": len(handoff.confirmed_facts),
+                "open_questions": len(handoff.open_questions),
+                "contradictions": len(handoff.contradictions),
+                "evidence_ids": handoff.evidence_ids,
+            },
+            evidence_ids=handoff.evidence_ids,
+        )
+        return base.model_copy(update={"handoff": handoff})

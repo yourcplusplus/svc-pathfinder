@@ -1,0 +1,26 @@
+{
+  "badcase_id": "BC-003",
+  "signature": "boutique/service/33|enhanced_single|agent-loop|runtime_tool_protocol|http_#|success",
+  "case_id": "boutique/service/33",
+  "profile": "enhanced_single",
+  "failure_stage": "agent_loop",
+  "failure_class": "RUNTIME_TOOL_PROTOCOL",
+  "error_code": "HTTP_400",
+  "top_tool_status": "success",
+  "status": "REGRESSION_VERIFIED",
+  "category": "tool_calling",
+  "symptom": "assistant tool_call batch left unanswered tool_call_ids; DeepSeek returned HTTP 400",
+  "root_cause": "budget exhaustion mid-batch broke before tool messages were appended",
+  "expected_behavior": "every tool_call_id receives a tool message, blocked calls return BUDGET_EXHAUSTED",
+  "source_type": "historical_run",
+  "source_run_refs": [
+    "eval/results/pilot-v1.0/runs/single-c1-r1"
+  ],
+  "occurrence_count": 1,
+  "fix_commit": "dee432a3aa9537b9aba271c66f10fccc1fc25873",
+  "regression_test": "tests/test_loop.py::test_every_tool_call_id_gets_a_message_when_budget_exhausts",
+  "regression_kind": "deterministic",
+  "promoted_target": "runtime_regression",
+  "created_at": "2026-12-04T11:20:55.068938+00:00",
+  "last_seen": "2026-12-04T11:20:55.068939+00:00"
+}

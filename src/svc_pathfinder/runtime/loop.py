@@ -8,6 +8,7 @@ from typing import Any, Protocol
 from pydantic import BaseModel, Field, ValidationError
 
 from svc_pathfinder.config import RuntimeConfig
+from svc_pathfinder.runtime.artifacts import ArtifactStore
 from svc_pathfinder.runtime.context import ContextAssembler, estimate_tokens, truncate_tool_output
 from svc_pathfinder.runtime.guardrails import (
     CapabilityRegistry,
@@ -24,6 +25,7 @@ from svc_pathfinder.runtime.memory import (
     WorkingMemory,
     task_to_text,
 )
+from svc_pathfinder.runtime.profiles import Profile
 from svc_pathfinder.runtime.schema import (
     AgentStatus,
     Contradiction,
@@ -123,19 +125,33 @@ class AgentLoop:
         registry: ToolRegistry,
         config: RuntimeConfig | None = None,
         session: SessionMemory | None = None,
+        profile: Profile | None = None,
+        artifact_store: ArtifactStore | None = None,
     ) -> None:
         self.llm = llm
         self.backend = backend
         self.registry = registry
         self.config = config or RuntimeConfig()
         self.session = session or SessionMemory()
+        self.profile = profile
+        self.artifact_store = artifact_store or ArtifactStore(self.config.artifacts_dir)
 
     async def run(self, task: SpecialistTask, spec: AgentSpec) -> SpecialistResult:
+        if self.profile is not None and self.profile.is_single:
+            max_steps = self.profile.max_steps
+            max_tool_calls = self.profile.max_tool_calls
+            max_input_tokens = self.profile.max_total_input_tokens
+            max_output_tokens = self.profile.max_total_output_tokens
+        else:
+            max_steps = spec.max_steps
+            max_tool_calls = spec.max_tool_calls
+            max_input_tokens = self.config.max_total_input_tokens
+            max_output_tokens = self.config.max_total_output_tokens
         budget = RunBudget(
-            max_steps=spec.max_steps,
-            max_tool_calls=spec.max_tool_calls,
-            max_input_tokens=self.config.max_total_input_tokens,
-            max_output_tokens=self.config.max_total_output_tokens,
+            max_steps=max_steps,
+            max_tool_calls=max_tool_calls,
+            max_input_tokens=max_input_tokens,
+            max_output_tokens=max_output_tokens,
             wall_clock_seconds=self.config.wall_clock_seconds,
         )
         counters = GuardCounters()
@@ -152,9 +168,13 @@ class AgentLoop:
             budget,
             RepeatedCallGuard(),
             retry_transient=self.config.retry_transient,
+            artifacts=self.artifact_store,
+            run_id=task.incident_id,
         )
         assembler = ContextAssembler(
-            context_window=self.config.context_window,
+            context_window=(
+                self.profile.context_window if self.profile else self.config.context_window
+            ),
             compaction_threshold_pct=self.config.compaction_threshold_pct,
         )
 
@@ -171,7 +191,11 @@ class AgentLoop:
         self.session.append(
             "run_start",
             spec.name,
-            {"incident_id": task.incident_id, "target": task.target.model_dump()},
+            {
+                "incident_id": task.incident_id,
+                "target": task.target.model_dump(),
+                "profile": self.profile.flags() if self.profile else None,
+            },
         )
 
         for step in range(budget.max_steps):
@@ -184,6 +208,11 @@ class AgentLoop:
                 task_text=task_to_text(task),
                 history=history,
                 evidence=store.all(),
+                working_memory=(
+                    working
+                    if self.profile is not None and self.profile.memory_mode == "digest"
+                    else None
+                ),
             )
             snapshots += 1
             tool_choice = "none" if force_final or step == budget.max_steps - 1 else "auto"

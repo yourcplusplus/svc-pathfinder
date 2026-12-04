@@ -1,0 +1,26 @@
+{
+  "badcase_id": "BC-005",
+  "signature": "boutique/service/33|enhanced_single|agent_loop|runtime_tool_protocol|budget_exhausted|success",
+  "case_id": "boutique/service/33",
+  "profile": "enhanced_single",
+  "failure_stage": "agent_loop",
+  "failure_class": "RUNTIME_TOOL_PROTOCOL",
+  "error_code": "BUDGET_EXHAUSTED",
+  "top_tool_status": "success",
+  "status": "REGRESSION_VERIFIED",
+  "category": "runtime",
+  "symptom": "single-agent baseline was capped at 6 tool calls by the global config",
+  "root_cause": "AgentLoop min(spec, config) capped the single baseline at the specialist limit",
+  "expected_behavior": "profiles define single-agent budgets (18 calls / 16 steps); multi keeps per-specialist budgets",
+  "source_type": "historical_run",
+  "source_run_refs": [
+    "eval/results/pilot-v1.0/runs/single-c1-r1"
+  ],
+  "occurrence_count": 1,
+  "fix_commit": "dee432a3aa9537b9aba271c66f10fccc1fc25873",
+  "regression_test": "tests/test_budgets.py::test_single_profile_allows_more_than_six_tool_calls",
+  "regression_kind": "deterministic",
+  "promoted_target": "runtime_regression",
+  "created_at": "2026-12-04T11:20:55.068944+00:00",
+  "last_seen": "2026-12-04T11:20:55.068945+00:00"
+}

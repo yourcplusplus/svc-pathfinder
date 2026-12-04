@@ -575,6 +575,7 @@ Stage 1b 仅在以下条件**同时**满足时触发：
 | P1-3 | Artifact 落盘 | 序列化字节 > 50KiB 才落盘；生成 `artifact_ref` + sha256；按需读取；小输出不生成且不判失败 |
 | P1-4 | Full Runtime 验收 | 每个 ON 机制有执行路径、单测、Trace 证据；无占位接口 |
 | G2 | Grader V2 + Fixture Grader | Evidence Closure、Evidence Efficiency、Joint RCA、Unsupported、Abstention、FP Rate、Handoff 指标 |
+| B1 | Badcase Registry + BC-001–BC-008 | 自动捕获、signature 去重、状态机、fix/test 关联；见 §8.6 |
 | S0 | Stage 1 Dry Run | 1 case × 3 Profile，3 runs；验证配置/预算/Manifest/Trace/Grader；不计入 72 |
 | S1 | Stage 1 正式 | 72 唯一 run：Vanilla 24 + Enhanced Single 24 + Full Multi 24 |
 
@@ -591,6 +592,86 @@ else:
 ```
 
 注意：普通任务没有 `artifact_ref` 不是失败；只有超过阈值的输出必须落盘。
+
+---
+
+## 8.6 Badcase Registry（B1，Stage 1 前置）
+
+定位：**Evaluation Engineering**，不是 Agent Runtime 核心模块；不引入数据库、服务或 Dashboard。
+
+### 8.6.1 生命周期
+
+```text
+CAPTURED -> TRIAGED -> REPRODUCED -> FIXED -> REGRESSION_VERIFIED
+```
+
+- `FIXED` 必须关联 `fix_commit`；
+- `REGRESSION_VERIFIED` 必须关联**已存在且通过**的可执行测试；
+- 没有根因不能标 `FIXED`；
+- Promotion 必须人工审核，不能自动进入 Frozen Evaluation。
+
+### 8.6.2 存储
+
+```text
+eval/badcases/
+├── index.jsonl
+├── incoming/
+└── curated/
+    └── BC-001/{case.json,README.md}
+```
+
+只保存引用和摘要，不复制完整 run、原始 Cloud-OpsBench 快照、API Key 或认证头。
+复现摘要必须做 secret redaction。
+
+### 8.6.3 Signature 与去重
+
+```text
+signature = case_id + profile + failure_stage + failure_class
+          + normalized(error_code) + normalized(top_tool_status)
+```
+
+同一 signature 再次出现：`occurrence_count += 1`，追加 `source_run_refs`，不新建 Badcase；
+保留每次 run 的 commit / prompt hash / manifest 引用。
+
+### 8.6.4 预期失败排除
+
+以下**不**捕获为 Badcase：
+
+- 正确返回 `INSUFFICIENT_EVIDENCE` 的 `evidence_missing`；
+- `no_fault` 正确不输出根因；
+- `tool_failure` 按预期恢复并完成报告；
+- 报告状态在 case 的 `acceptable_status` 内且根因正确/为 `UNKNOWN`。
+
+非预期根因、Runtime 崩溃、未生成 `grade.json`/`report.json` 必须捕获。
+
+### 8.6.5 案例分层
+
+| 目标 | 用途 |
+|---|---|
+| Development Regression | 修复期间持续运行 |
+| Runtime Regression | CI 中执行确定性回归 |
+| Model Evaluation | 固定模型配置下观察推理表现 |
+| Frozen Evaluation | 独立保留，评估版本泛化能力 |
+
+`promote` 只表示进入整理后的案例库，不默认进入 Frozen Evaluation。
+Planning/Reasoning 类 Badcase 走 Model Evaluation，不能伪装成稳定 pytest 单测。
+
+### 8.6.6 历史种子
+
+BC-001–BC-008 来自 v1.0–v1.3 的真实修复记录；必须逐一核对来源类型
+（`historical_run` / `fix_record`）、fix commit 和实际测试节点，不虚构 `source_run_id`。
+BC-008（DNS 工具顺序）必须补确定性回归测试。
+
+### 8.6.7 CLI
+
+```bash
+python scripts/badcase.py capture --run <run_dir>
+python scripts/badcase.py triage --id BC-001 --category runtime --root-cause ...
+python scripts/badcase.py reproduce --id BC-001
+python scripts/badcase.py link-fix --id BC-001 --commit <sha> --test <pytest node>
+python scripts/badcase.py promote --id BC-001
+python scripts/badcase.py verify
+```
 
 ---
 

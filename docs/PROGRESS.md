@@ -18,8 +18,22 @@ Last updated: 2026-12-04
 
 ```text
 $ .venv/bin/python -m pytest -q
-65 passed
+90 passed
 ```
+
+## V2 / P1 / B1 status
+
+| 项 | 状态 | 证据 |
+|---|---|---|
+| V2-0 91-case scan | done | `docs/V2-0_SCAN_REPORT.md`, `eval/v2/*.json` |
+| P1-0 Profiles + Raw Registry | done | `runtime/profiles.py`, `tools/registry.py`, `tests/test_profiles.py` |
+| P1-1 full HandoffPacket | done | `runtime/memory.py::HandoffBuilder.from_results`, `tests/test_handoff.py` |
+| P1-2 WorkingMemory → Context | done | `runtime/context.py`, `tests/test_context.py` |
+| P1-3 Artifact 50 KiB | done | `runtime/artifacts.py`, `tests/test_artifacts.py` |
+| P1-4 Full acceptance | basic | profile/handoff/memory/artifact tests; Grader V2 still pending |
+| B1 Badcase Registry | done | `eval/badcases`, `scripts/badcase.py`, `docs/BADCASE_REPORT.md` |
+| Grader V2 | pending | Evidence Closure / Efficiency / Joint RCA / Unsupported / Abstention |
+| Stage 1 dry run + 72 runs | pending | requires Grader V2 |
 
 ## Runtime fixes applied after the first real runs
 

@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Any
 
 from svc_pathfinder.config import RuntimeConfig
+from svc_pathfinder.runtime.profiles import Profile
 from svc_pathfinder.specialists.backend_workload import SYSTEM_PROMPT as BACKEND_PROMPT
 from svc_pathfinder.specialists.dns_network import SYSTEM_PROMPT as DNS_PROMPT
 from svc_pathfinder.specialists.service_config import SYSTEM_PROMPT as SERVICE_PROMPT
@@ -53,6 +54,7 @@ def build_manifest(
     fixtures: list[str | Path],
     git_commit: str = "unknown",
     tool_backend: str = "cloudopsbench-snapshot",
+    profile: Profile | None = None,
 ) -> dict[str, Any]:
     dataset_root = Path(dataset_root)
     case_manifest = Path(case_manifest_path)

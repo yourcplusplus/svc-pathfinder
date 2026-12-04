@@ -31,6 +31,32 @@ from svc_pathfinder.tools.workload import (
 )
 
 
+RAW_TOOL_NAMES = frozenset(
+    {
+        "svc_get_service",
+        "svc_list_endpoints",
+        "svc_get_app_yaml",
+        "svc_get_service_dependencies",
+        "svc_list_pods",
+        "wl_list_pods",
+        "wl_get_pod",
+        "wl_check_readiness",
+        "wl_get_events",
+        "wl_get_logs",
+        "net_dns_lookup",
+        "net_get_dns_config",
+        "net_get_dns_logs",
+        "net_check_tcp",
+        "net_get_network_policies",
+    }
+)
+
+# Precomputed diagnostic conclusions; excluded from the Vanilla raw profile.
+PRECOMPUTED_TOOLS = frozenset(
+    {"svc_match_selector", "net_assess_dns", "net_evaluate_policy"}
+)
+
+
 class ToolRegistry:
     def __init__(self, tools: Iterable[DiagnosticTool]) -> None:
         self._tools: dict[str, DiagnosticTool] = {}
@@ -77,27 +103,42 @@ def build_service_registry() -> ToolRegistry:
     )
 
 
-def build_registry() -> ToolRegistry:
-    """All registered diagnostic tools. Per-agent allowlists decide visibility."""
-    return ToolRegistry(
-        [
-            SvcGetService(),
-            SvcListEndpoints(),
-            SvcMatchSelector(),
-            SvcGetAppYaml(),
-            SvcGetServiceDependencies(),
-            SvcListPods(),
-            WlListPods(),
-            WlGetPod(),
-            WlCheckReadiness(),
-            WlGetEvents(),
-            WlGetLogs(),
-            NetDnsLookup(),
-            NetGetDnsConfig(),
-            NetGetDnsLogs(),
-            NetAssessDns(),
-            NetCheckTcp(),
-            NetGetNetworkPolicies(),
-            NetEvaluatePolicy(),
-        ]
-    )
+def _all_tools() -> list[DiagnosticTool]:
+    return [
+        SvcGetService(),
+        SvcListEndpoints(),
+        SvcMatchSelector(),
+        SvcGetAppYaml(),
+        SvcGetServiceDependencies(),
+        SvcListPods(),
+        WlListPods(),
+        WlGetPod(),
+        WlCheckReadiness(),
+        WlGetEvents(),
+        WlGetLogs(),
+        NetDnsLookup(),
+        NetGetDnsConfig(),
+        NetGetDnsLogs(),
+        NetAssessDns(),
+        NetCheckTcp(),
+        NetGetNetworkPolicies(),
+        NetEvaluatePolicy(),
+    ]
+
+
+def build_registry(tool_profile: str = "professional") -> ToolRegistry:
+    """Build a registry for a tool profile.
+
+    ``professional`` exposes all tools. ``raw`` exposes only raw observations and
+    hides precomputed diagnostic conclusions (Vanilla Baseline).
+    """
+    tools = _all_tools()
+    if tool_profile == "raw":
+        tools = [tool for tool in tools if tool.name not in PRECOMPUTED_TOOLS]
+    elif tool_profile != "professional":
+        raise ValueError(f"unknown tool profile {tool_profile!r}")
+    return ToolRegistry(tools)
+
+
+def build_raw_registry() -> ToolRegistry:
+    return build_registry("raw")

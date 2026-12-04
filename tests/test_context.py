@@ -3,6 +3,7 @@ from svc_pathfinder.runtime.context import (
     estimate_tokens,
     truncate_tool_output,
 )
+from svc_pathfinder.runtime.memory import WorkingMemory
 from svc_pathfinder.runtime.schema import Evidence, EvidenceKind, ResourceRef, TrustLevel
 
 
@@ -56,3 +57,22 @@ def test_compaction_keeps_evidence_ids_and_reduces_history():
     assert "ev-1" in bundle.snapshot.kept_evidence_ids
     assert "ev-2" in bundle.snapshot.kept_evidence_ids
     assert any("compacted history" in str(m.get("content")) for m in bundle.messages)
+
+
+def test_working_memory_digest_is_in_context():
+    assembler = ContextAssembler(context_window=32_000)
+    working = WorkingMemory(objective="explain why payments is unreachable")
+    working.add_evidence("ev-1")
+    working.add_todo("check endpoints")
+    bundle = assembler.build(
+        system_prompt="system",
+        task_text="task",
+        history=[],
+        evidence=[_evidence(1)],
+        working_memory=working,
+    )
+    user = bundle.messages[1]["content"]
+    assert "## Working Memory" in user
+    assert "explain why payments is unreachable" in user
+    assert "ev-1" in user
+    assert bundle.snapshot.layers["working"] > 0

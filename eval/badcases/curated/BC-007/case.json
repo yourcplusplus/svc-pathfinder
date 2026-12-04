@@ -1,0 +1,26 @@
+{
+  "badcase_id": "BC-007",
+  "signature": "trainticket/service/21|full_multi|tool_adapter|none|none|success",
+  "case_id": "trainticket/service/21",
+  "profile": "full_multi",
+  "failure_stage": "tool_adapter",
+  "failure_class": null,
+  "error_code": null,
+  "top_tool_status": "success",
+  "status": "REGRESSION_VERIFIED",
+  "category": "tool_calling",
+  "symptom": "DNS agent passed an FQDN; snapshot adapter did not normalize it, so connectivity/log keys missed",
+  "root_cause": "CloudOpsBench adapter matched raw host strings instead of stripping svc.cluster.local suffixes",
+  "expected_behavior": "normalize FQDN before CheckServiceConnectivity/GetErrorLogs lookup",
+  "source_type": "historical_run",
+  "source_run_refs": [
+    "eval/results/pilot-v1.3/runs/multi-c5-r3"
+  ],
+  "occurrence_count": 1,
+  "fix_commit": "8c6d4f1b3aa615be63c52a10e79b84b3f1dece97",
+  "regression_test": "tests/test_adapter_cloudopsbench.py::test_adapter_normalizes_fqdn_host",
+  "regression_kind": "deterministic",
+  "promoted_target": "runtime_regression",
+  "created_at": "2026-12-04T11:20:55.068950+00:00",
+  "last_seen": "2026-12-04T11:20:55.068951+00:00"
+}

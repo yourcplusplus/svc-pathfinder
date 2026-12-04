@@ -1,0 +1,26 @@
+{
+  "badcase_id": "BC-006",
+  "signature": "trainticket/service/21|enhanced_single|agent_loop|OUTPUT_TOKEN_BUDGET|output_token_budget_exhausted|success",
+  "case_id": "trainticket/service/21",
+  "profile": "enhanced_single",
+  "failure_stage": "agent_loop",
+  "failure_class": "OUTPUT_TOKEN_BUDGET_EXHAUSTED",
+  "error_code": "OUTPUT_TOKEN_BUDGET_EXHAUSTED",
+  "top_tool_status": "success",
+  "status": "REGRESSION_VERIFIED",
+  "category": "runtime",
+  "symptom": "per-response max_output_tokens was used as a cumulative run budget; 4+ calls exhausted it",
+  "root_cause": "RunBudget used config.max_output_tokens instead of a separate total budget",
+  "expected_behavior": "per-call output limit is 2000; cumulative run budget is max_total_output_tokens (40k)",
+  "source_type": "historical_run",
+  "source_run_refs": [
+    "eval/results/pilot-v1.3/runs/single-c5-r1"
+  ],
+  "occurrence_count": 1,
+  "fix_commit": "8c6d4f1b3aa615be63c52a10e79b84b3f1dece97",
+  "regression_test": "tests/test_budgets.py::test_cumulative_output_budget_is_not_the_per_call_limit",
+  "regression_kind": "deterministic",
+  "promoted_target": "runtime_regression",
+  "created_at": "2026-12-04T11:20:55.068947+00:00",
+  "last_seen": "2026-12-04T11:20:55.068948+00:00"
+}

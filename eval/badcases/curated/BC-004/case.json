@@ -1,0 +1,26 @@
+{
+  "badcase_id": "BC-004",
+  "signature": "trainticket/service/21|full_multi|agent_loop|DOMAIN_WRONG_ROOT_CAUSE|none|success",
+  "case_id": "trainticket/service/21",
+  "profile": "full_multi",
+  "failure_stage": "agent_loop",
+  "failure_class": "DOMAIN_WRONG_ROOT_CAUSE",
+  "error_code": null,
+  "top_tool_status": "success",
+  "status": "FIXED",
+  "category": "context",
+  "symptom": "DNS agent guessed port 8080 while the Service exposed 15680",
+  "root_cause": "SpecialistTask did not carry target_port; DNS tools queried the wrong port",
+  "expected_behavior": "target_port is populated from the Service and used by DNS/TCP tools; no guessing",
+  "source_type": "historical_run",
+  "source_run_refs": [
+    "eval/results/pilot-v1.3/runs/multi-c5-r2"
+  ],
+  "occurrence_count": 1,
+  "fix_commit": "0ab5c4c028c8e7e11a7232f73ffb6468845b6c52",
+  "regression_test": "tests/test_target_port.py::test_task_text_carries_target_port",
+  "regression_kind": "deterministic_contract",
+  "promoted_target": null,
+  "created_at": "2026-12-04T11:20:55.068941+00:00",
+  "last_seen": "2026-12-04T11:20:55.068942+00:00"
+}

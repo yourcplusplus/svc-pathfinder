@@ -1,0 +1,26 @@
+{
+  "badcase_id": "BC-001",
+  "signature": "boutique/service/33|full_multi|verifier|DOMAIN_WRONG_ROOT_CAUSE|none|success",
+  "case_id": "boutique/service/33",
+  "profile": "full_multi",
+  "failure_stage": "verifier",
+  "failure_class": "DOMAIN_WRONG_ROOT_CAUSE",
+  "error_code": null,
+  "top_tool_status": "success",
+  "status": "REGRESSION_VERIFIED",
+  "category": "evidence",
+  "symptom": "model declared the selector mismatch as a contradiction; report downgraded to PROBABLE",
+  "root_cause": "Verifier treated model-declared contradictions as evidence conflicts",
+  "expected_behavior": "only Evidence.contradicts downgrades; model contradictions go to analyst_notes",
+  "source_type": "historical_run",
+  "source_run_refs": [
+    "eval/results/pilot-v1.0/runs/multi-c1-r1"
+  ],
+  "occurrence_count": 1,
+  "fix_commit": "8f6a0fed551869f6ce031209023cc3dcb343d241",
+  "regression_test": "tests/test_verifier.py::test_evidence_level_conflict_downgrades_to_probable",
+  "regression_kind": "deterministic",
+  "promoted_target": "runtime_regression",
+  "created_at": "2026-12-04T11:20:55.068896+00:00",
+  "last_seen": "2026-12-04T11:20:55.068929+00:00"
+}

@@ -26,6 +26,7 @@ class ToolResult(BaseModel):
     error_code: str | None = None
     error_message: str | None = None
     artifact_ref: str | None = None
+    artifact_sha256: str | None = None
 
     @property
     def ok(self) -> bool:

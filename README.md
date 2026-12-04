@@ -51,7 +51,7 @@ not requested in a prompt.
 |---|---|---|
 | Phase 0 — read-only audit | done | `docs/SOURCE_AUDIT.md` and companion docs |
 | Phase 1 — fork / prune / baseline tests | done | baseline `259 passed, 5 skipped`; see `baseline/PROVENANCE.md` |
-| Phase 2 — runtime vertical slice | done | shared loop / context / memory / guardrails; `65 passed` |
+| Phase 2 — runtime vertical slice | done | shared loop / context / memory / guardrails; `90 passed` |
 | Phase 3 — domain workflow | done (deterministic tests) | 3 specialists + coordinator + verifier + report + snapshot adapter |
 | Phase 4 — 24 model runs | done | `pilot-v1.4`: 24/24 Task Success; `eval/results/pilot-v1.4/summary.md` |
 
@@ -95,6 +95,7 @@ The failure history (`v1.0`–`v1.3`) and the runtime fixes it triggered are in
 | `docs/EVALUATION_PLAN.md` | 24-run design, metrics, report schema, manifest |
 | `docs/EVALUATION_V2_DESIGN.md` | **design draft, awaiting review**: hard set, metrics v2, A/B/C ablations |
 | `docs/V2-0_SCAN_REPORT.md` | **V2-0 read-only scan**: 91 cases, homogeneity finding, 8 coverage candidates, fixtures |
+| `docs/BADCASE_REPORT.md` | Badcase Registry audit/acceptance; 8 historical seeds |
 | `docs/DELIVERY.md` | delivery checklist and known gaps |
 | `docs/PROGRESS.md` | completed / not completed with test evidence |
 

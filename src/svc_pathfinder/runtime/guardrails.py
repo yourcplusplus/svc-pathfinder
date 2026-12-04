@@ -15,6 +15,7 @@ from typing import Any
 
 from pydantic import BaseModel, ValidationError
 
+from svc_pathfinder.runtime.artifacts import ArtifactStore
 from svc_pathfinder.runtime.schema import (
     BudgetUsage,
     Evidence,
@@ -227,6 +228,8 @@ class ToolExecutor:
         repeated: RepeatedCallGuard,
         *,
         retry_transient: int = 1,
+        artifacts: ArtifactStore | None = None,
+        run_id: str = "run",
     ) -> None:
         self.backend = backend
         self.registry = registry
@@ -234,6 +237,8 @@ class ToolExecutor:
         self.budget = budget
         self.repeated = repeated
         self.retry_transient = retry_transient
+        self.artifacts = artifacts
+        self.run_id = run_id
         self._evidence_seq = 0
 
     def _next_evidence_id(self, agent: str) -> str:
@@ -301,6 +306,18 @@ class ToolExecutor:
         result, retries = await self._run_with_timeout(tool, parsed)
         if not result.ok and retries < self.retry_transient and result.error_code in _TRANSIENT_CODES:
             result, retries = await self._run_with_timeout(tool, parsed, retries + 1)
+
+        if self.artifacts is not None and result.ok and result.data is not None:
+            ref = self.artifacts.maybe_store(
+                self.run_id, f"{agent}-{tool_name}", result.data
+            )
+            if ref is not None:
+                result = result.model_copy(
+                    update={
+                        "artifact_ref": str(ref.path),
+                        "artifact_sha256": ref.sha256,
+                    }
+                )
 
         record = ToolCallRecord(
             agent=agent,
@@ -374,4 +391,5 @@ class ToolExecutor:
             else TrustLevel.DERIVED,
             summary=result.summary,
             artifact_ref=result.artifact_ref,
+            payload_digest=result.artifact_sha256,
         )

@@ -43,23 +43,23 @@ polish (P1/P2 below) is **not** complete; optional Phases 5–6 are not counted.
 
 ## Immediate next steps
 
-0. **V2-0 scan is complete, awaiting review.**
-   - Report: `docs/V2-0_SCAN_REPORT.md`
-   - Data: `eval/v2/*.json` (91 cases scored; 8 coverage candidates; 6 fixtures)
-   - Key finding: Cloud-OpsBench Service Routing has **no structurally harder
-     subset**; the current 6 regression cases are already at/above the median.
-     The 8 selected cases are a **Coverage Set**, not a difficulty set.
-   - No Runtime changes and no new runs until the Coverage Set, fixture list and
-     P1 gate are approved.
-1. P1 runtime closeout (also a prerequisite for experiment B):
-   - large tool output → artifact file + `artifact_ref`;
-   - full cross-specialist handoff (target_port is already propagated; the rest of
-     the `HandoffPacket` is not yet passed from one specialist to the next);
-   - WorkingMemory digest into ContextAssembler;
-   - deterministic compaction → LLM summarization fallback.
-2. P2 runtime: explicit tool_call/decision/compaction trace events,
+0. **V2-0 scan approved.** Report: `docs/V2-0_SCAN_REPORT.md`; data: `eval/v2/*.json`.
+   Key finding: Cloud-OpsBench Service Routing has **no structurally harder
+   subset**; the 8 selected cases are a **Coverage Set**, not a difficulty set.
+1. **P1-0..P1-3 implemented and tested** (90 tests):
+   - P1-0 Configuration Profiles + Raw Tool Registry;
+   - P1-1 full HandoffPacket propagation + trace event;
+   - P1-2 WorkingMemory digest injected into Context (single + multi);
+   - P1-3 Artifact spill at 50 KiB serialized bytes + sha256 + read.
+   P1-4 basic acceptance is covered by tests and trace assertions; the formal
+   Full Runtime acceptance is still gated on Grader V2.
+2. **B1 Badcase Registry implemented** (`eval/badcases`, `scripts/badcase.py`):
+   - 8 historical seeds; 6 `REGRESSION_VERIFIED`, 2 `FIXED` (contract-only);
+   - report: `docs/BADCASE_REPORT.md`.
+3. **Next:** Grader V2 → Stage 1 dry run (1 case × 3 Profiles) → Stage 1 72 runs.
+4. P2 runtime: explicit tool_call/decision/compaction trace events,
    Compaction Retention metric, LLM triage/plan, parallel specialist fan-out.
-3. Optional Phase 5 ReflectRAG, Phase 6 Kind.
+5. Optional Phase 5 ReflectRAG, Phase 6 Kind.
 
 ## Fixed decisions
 

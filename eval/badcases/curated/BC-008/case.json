@@ -1,0 +1,26 @@
+{
+  "badcase_id": "BC-008",
+  "signature": "trainticket/service/21|full_multi|agent_loop|DOMAIN_WRONG_ROOT_CAUSE|none|success",
+  "case_id": "trainticket/service/21",
+  "profile": "full_multi",
+  "failure_stage": "agent_loop",
+  "failure_class": "DOMAIN_WRONG_ROOT_CAUSE",
+  "error_code": null,
+  "top_tool_status": "success",
+  "status": "FIXED",
+  "category": "planning",
+  "symptom": "DNS agent spent its last call on net_evaluate_policy with a Service name and never reached net_assess_dns",
+  "root_cause": "tool ordering and a 6-call budget left the DNS assessment unreachable",
+  "expected_behavior": "prioritize net_assess_dns; DNS agent has 7 calls; policy evaluation needs a real Pod name",
+  "source_type": "historical_run",
+  "source_run_refs": [
+    "eval/results/pilot-v1.3/runs/multi-c5-r2"
+  ],
+  "occurrence_count": 1,
+  "fix_commit": "8c6d4f1b3aa615be63c52a10e79b84b3f1dece97",
+  "regression_test": "tests/test_target_port.py::test_dns_prompt_prioritizes_assessment_and_target_port",
+  "regression_kind": "deterministic_prompt_contract",
+  "promoted_target": null,
+  "created_at": "2026-12-04T11:20:55.068953+00:00",
+  "last_seen": "2026-12-04T11:20:55.068954+00:00"
+}

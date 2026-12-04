@@ -18,6 +18,7 @@ from svc_pathfinder.runtime.schema import (
     Evidence,
     HandoffPacket,
     RootCauseCategory,
+    SpecialistResult,
     SpecialistTask,
 )
 
@@ -185,6 +186,64 @@ class HandoffBuilder:
             open_questions=open_questions,
             contradictions=contradictions,
             recommended_next_checks=recommended_next_checks,
+            evidence_ids=evidence_ids,
+            context_digest=digest,
+            token_estimate=max(1, len(digest) // 4),
+        )
+
+
+    @staticmethod
+    def from_results(
+        *,
+        objective: str,
+        results: list[SpecialistResult],
+        target_port: int | None = None,
+    ) -> HandoffPacket:
+        facts: list[ConfirmedFact] = []
+        open_questions: list[str] = []
+        contradictions: list[str] = []
+        evidence_ids: list[str] = []
+
+        for result in results:
+            for finding in result.findings:
+                if finding.confidence >= 0.7:
+                    facts.append(
+                        ConfirmedFact(
+                            statement=(
+                                f"{finding.hypothesis.value}: "
+                                f"{finding.explanation[:240]}"
+                            ),
+                            evidence_ids=finding.evidence_ids,
+                        )
+                    )
+                for evidence_id in finding.evidence_ids:
+                    if evidence_id not in evidence_ids:
+                        evidence_ids.append(evidence_id)
+            open_questions.extend(result.open_questions)
+            contradictions.extend(c.summary for c in result.contradictions)
+            for evidence in result.evidence:
+                if evidence.id not in evidence_ids:
+                    evidence_ids.append(evidence.id)
+
+        digest_lines = [f"objective: {objective}"]
+        if target_port is not None:
+            digest_lines.append(f"target_port: {target_port}")
+        for fact in facts:
+            digest_lines.append(
+                f"- {fact.statement} [{', '.join(fact.evidence_ids)}]"
+            )
+        if open_questions:
+            digest_lines.append("open: " + "; ".join(open_questions[:5]))
+        if contradictions:
+            digest_lines.append("contradictions: " + "; ".join(contradictions[:5]))
+        digest = "\n".join(digest_lines)[:1500]
+
+        return HandoffPacket(
+            objective=objective,
+            confirmed_facts=facts,
+            open_questions=open_questions,
+            contradictions=contradictions,
+            recommended_next_checks=[],
             evidence_ids=evidence_ids,
             context_digest=digest,
             token_estimate=max(1, len(digest) // 4),

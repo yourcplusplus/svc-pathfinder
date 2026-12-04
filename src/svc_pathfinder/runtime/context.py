@@ -10,6 +10,7 @@ from typing import Any
 
 from pydantic import BaseModel
 
+from svc_pathfinder.runtime.memory import WorkingMemory
 from svc_pathfinder.runtime.schema import Evidence
 
 _KEYWORD_RE = re.compile(
@@ -139,10 +140,14 @@ class ContextAssembler:
         task_text: str,
         history: list[dict[str, Any]],
         evidence: list[Evidence],
+        working_memory: WorkingMemory | None = None,
     ) -> ContextBundle:
         evidence_block, kept_ids = self._evidence_block(evidence)
+        working_block = ""
+        if working_memory is not None:
+            working_block = "## Working Memory\n" + working_memory.digest()
         system = system_prompt[: self.profile.system_budget_tokens * 4]
-        user = f"{task_text}\n\n{evidence_block}"
+        user = "\n\n".join(part for part in (task_text, working_block, evidence_block) if part)
 
         messages = [{"role": "system", "content": system}, {"role": "user", "content": user}]
         messages += history
@@ -168,6 +173,7 @@ class ContextAssembler:
         layers = {
             "system": estimate_tokens(system),
             "task": estimate_tokens(task_text),
+            "working": estimate_tokens(working_block),
             "evidence": estimate_tokens(evidence_block),
             "history": sum(estimate_tokens(_message_text(m)) for m in history),
         }

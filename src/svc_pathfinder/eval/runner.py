@@ -7,24 +7,26 @@ import asyncio
 import json
 import os
 import subprocess
-from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
 from svc_pathfinder.config import RuntimeConfig
+from svc_pathfinder.eval.badcase import BadcaseRegistry
 from svc_pathfinder.eval.grader import aggregate_case, grade_run
 from svc_pathfinder.eval.manifest import build_manifest, sha256_text, write_manifest
 from svc_pathfinder.eval.summary_md import render_summary
 from svc_pathfinder.llm import OpenAICompatibleClient
 from svc_pathfinder.orchestrator.coordinator import Coordinator, CoordinatorRun
 from svc_pathfinder.orchestrator.report import build_report
-from svc_pathfinder.orchestrator.verifier import verify
+from svc_pathfinder.orchestrator.verifier import Verdict, rank_finding, verify
 from svc_pathfinder.runtime.loop import AgentLoop
 from svc_pathfinder.runtime.memory import SessionMemory
+from svc_pathfinder.runtime.profiles import Profile, get_profile
 from svc_pathfinder.runtime.schema import (
     EvidenceKind,
     HandoffPacket,
     Provenance,
+    ReportStatus,
     ResourceRef,
     RouteDecision,
     SpecialistTask,
@@ -33,6 +35,7 @@ from svc_pathfinder.specialists.backend_workload import SYSTEM_PROMPT as BACKEND
 from svc_pathfinder.specialists.dns_network import SYSTEM_PROMPT as DNS_PROMPT
 from svc_pathfinder.specialists.service_config import SYSTEM_PROMPT as SERVICE_PROMPT
 from svc_pathfinder.specialists.single_agent import SingleAgent
+from svc_pathfinder.specialists.vanilla_agent import VanillaAgent
 from svc_pathfinder.tools.backends.cloudopsbench import CloudOpsBenchBackend
 from svc_pathfinder.tools.registry import build_registry
 
@@ -119,13 +122,16 @@ async def run_multi(
     config: RuntimeConfig,
     run_id: str,
     supporting_kinds: set[EvidenceKind] | None = None,
+    profile: Profile | None = None,
 ) -> CoordinatorRun:
+    active = profile or get_profile("full_multi")
     coordinator = Coordinator(
         llm=client,
         backend=backend,
-        registry=build_registry(),
+        registry=build_registry(active.tool_profile),
         config=config,
         extra_supporting_kinds=supporting_kinds,
+        profile=active,
     )
     provenance = Provenance(
         case_id=task.incident_id,
@@ -146,26 +152,32 @@ async def run_single(
     config: RuntimeConfig,
     run_id: str,
     supporting_kinds: set[EvidenceKind] | None = None,
+    profile: Profile | None = None,
+    agent_cls=None,
 ) -> CoordinatorRun:
     session = SessionMemory()
-    # Fair baseline budget: same aggregate tool budget as the three specialists
-    # (3 x 6 tool calls) and enough context for a single growing transcript.
-    single_config = replace(
-        config,
-        max_steps=max(config.max_steps, 16),
-        max_tool_calls=max(config.max_tool_calls, 18),
-        max_total_output_tokens=max(config.max_total_output_tokens, 60_000),
-        context_window=max(config.context_window, 48_000),
-    )
+    active = profile or get_profile("enhanced_single")
+    agent_cls = agent_cls or SingleAgent
     loop = AgentLoop(
         llm=client,
         backend=backend,
-        registry=build_registry(),
-        config=single_config,
+        registry=build_registry(active.tool_profile),
+        config=config,
         session=session,
+        profile=active,
     )
-    result = await SingleAgent(loop).run(task)
-    verdict = verify([result])
+    result = await agent_cls(loop).run(task)
+    if active.verifier_enabled:
+        verdict = verify([result])
+    else:
+        findings = list(result.findings)
+        top = max(findings, key=rank_finding) if findings else None
+        verdict = Verdict(
+            status=(
+                ReportStatus.CONFIRMED if top is not None else ReportStatus.INSUFFICIENT_EVIDENCE
+            ),
+            top_finding=top,
+        )
     provenance = Provenance(
         case_id=task.incident_id,
         run_id=run_id,
@@ -185,8 +197,70 @@ async def run_single(
         report=report,
         results=[result],
         verdict=verdict,
-        route=RouteDecision(route="direct", reason="single-agent baseline"),
+        route=RouteDecision(route="direct", reason=f"single-agent profile {active.name.value}"),
         session=session,
+    )
+
+
+async def run_vanilla(
+    *,
+    task: SpecialistTask,
+    backend: CloudOpsBenchBackend,
+    client,
+    config: RuntimeConfig,
+    run_id: str,
+    supporting_kinds: set[EvidenceKind] | None = None,
+) -> CoordinatorRun:
+    return await run_single(
+        task=task,
+        backend=backend,
+        client=client,
+        config=config,
+        run_id=run_id,
+        supporting_kinds=supporting_kinds,
+        profile=get_profile("vanilla"),
+        agent_cls=VanillaAgent,
+    )
+
+
+async def run_profile(
+    profile_name: str,
+    *,
+    task: SpecialistTask,
+    backend: CloudOpsBenchBackend,
+    client,
+    config: RuntimeConfig,
+    run_id: str,
+    supporting_kinds: set[EvidenceKind] | None = None,
+) -> CoordinatorRun:
+    profile = get_profile(profile_name)
+    if profile.agent_mode == "multi":
+        return await run_multi(
+            task=task,
+            backend=backend,
+            client=client,
+            config=config,
+            run_id=run_id,
+            supporting_kinds=supporting_kinds,
+            profile=profile,
+        )
+    if profile.name.value == "vanilla":
+        return await run_vanilla(
+            task=task,
+            backend=backend,
+            client=client,
+            config=config,
+            run_id=run_id,
+            supporting_kinds=supporting_kinds,
+        )
+    return await run_single(
+        task=task,
+        backend=backend,
+        client=client,
+        config=config,
+        run_id=run_id,
+        supporting_kinds=supporting_kinds,
+        profile=profile,
     )
 
 
@@ -234,6 +308,7 @@ async def run_experiment(
     )
     write_manifest(out_dir / "manifest.json", manifest)
 
+    badcases = BadcaseRegistry()
     grades: list[dict[str, Any]] = []
     for case in cases:
         metadata = json.loads(
@@ -249,24 +324,10 @@ async def run_experiment(
 
         for rep in range(1, reps + 1):
             run_id = f"multi-{case['id'].lower()}-r{rep}"
+            run_dir = out_dir / "runs" / run_id
             client = _client(base_url, api_key, model_id, config)
-            run = await run_multi(
-                task=task,
-                backend=backend,
-                client=client,
-                config=config,
-                run_id=run_id,
-                supporting_kinds=kinds,
-            )
-            grade = grade_run(run, case, run_id=run_id, architecture="multi")
-            write_run(out_dir / "runs" / run_id, run, grade)
-            grades.append(grade)
-
-        if architecture in ("both", "single") and case["id"] in single_subset:
-            for rep in range(1, reps + 1):
-                run_id = f"single-{case['id'].lower()}-r{rep}"
-                client = _client(base_url, api_key, model_id, config)
-                run = await run_single(
+            try:
+                run = await run_multi(
                     task=task,
                     backend=backend,
                     client=client,
@@ -274,9 +335,45 @@ async def run_experiment(
                     run_id=run_id,
                     supporting_kinds=kinds,
                 )
-                grade = grade_run(run, case, run_id=run_id, architecture="single")
-                write_run(out_dir / "runs" / run_id, run, grade)
+                grade = grade_run(run, case, run_id=run_id, architecture="multi")
+                write_run(run_dir, run, grade)
+                if grade["domain"]["task_success"] == 0:
+                    badcases.capture(run_dir, case=case)
                 grades.append(grade)
+            except Exception as exc:
+                run_dir.mkdir(parents=True, exist_ok=True)
+                (run_dir / "error.json").write_text(
+                    json.dumps({"run_id": run_id, "error": str(exc)}, ensure_ascii=False)
+                )
+                badcases.capture(run_dir, case=case)
+                raise
+
+        if architecture in ("both", "single") and case["id"] in single_subset:
+            for rep in range(1, reps + 1):
+                run_id = f"single-{case['id'].lower()}-r{rep}"
+                run_dir = out_dir / "runs" / run_id
+                client = _client(base_url, api_key, model_id, config)
+                try:
+                    run = await run_single(
+                        task=task,
+                        backend=backend,
+                        client=client,
+                        config=config,
+                        run_id=run_id,
+                        supporting_kinds=kinds,
+                    )
+                    grade = grade_run(run, case, run_id=run_id, architecture="single")
+                    write_run(run_dir, run, grade)
+                    if grade["domain"]["task_success"] == 0:
+                        badcases.capture(run_dir, case=case)
+                    grades.append(grade)
+                except Exception as exc:
+                    run_dir.mkdir(parents=True, exist_ok=True)
+                    (run_dir / "error.json").write_text(
+                        json.dumps({"run_id": run_id, "error": str(exc)}, ensure_ascii=False)
+                    )
+                    badcases.capture(run_dir, case=case)
+                    raise
 
     by_case: dict[tuple[str, str], list[dict[str, Any]]] = {}
     for grade in grades:
