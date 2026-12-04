@@ -18,7 +18,6 @@ from svc_pathfinder.eval.manifest import build_manifest, write_manifest
 from svc_pathfinder.eval.runner import (
     _client,
     _git_commit,
-    _supporting_kinds,
     build_backend,
     build_task,
     load_case_manifest,
@@ -187,7 +186,6 @@ async def run_dry_run(
             client=client,
             config=config,
             run_id=run_id,
-            supporting_kinds=_supporting_kinds(case),
         )
         grade = grade_run_v2(run, case, label=label, profile=profile_name)
         write_run(run_dir, run, grade)

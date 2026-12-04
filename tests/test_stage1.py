@@ -161,7 +161,7 @@ class Harness:
         factory = sequence.pop(0) if len(sequence) > 1 else sequence[0]
         return factory(profile)
 
-    async def _run_profile(self, profile_name, *, task, backend, client, config, run_id, supporting_kinds=None):
+    async def _run_profile(self, profile_name, *, task, backend, client, config, run_id):
         rep = int(run_id.rsplit("-r", 1)[1])
         self.calls.append(run_id)
         return await eval_runner.run_profile(
@@ -171,7 +171,6 @@ class Harness:
             client=self._llm(profile_name, rep),
             config=config,
             run_id=run_id,
-            supporting_kinds=supporting_kinds,
         )
 
 

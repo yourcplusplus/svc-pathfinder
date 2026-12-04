@@ -255,7 +255,14 @@ class DiagnosisReport(BaseModel):
     status: ReportStatus
     incident_summary: str
     root_cause: RootCause | None = None
+    # Evidence the findings actually cite (top finding first). Nothing else may
+    # be listed here: graders count these ids as "used for the diagnosis".
     supporting_evidence: list[EvidenceRef] = Field(default_factory=list)
+    # Everything the run collected, cited or not. Audit only; never graded.
+    available_evidence: list[EvidenceRef] = Field(default_factory=list)
+    # "legacy_auto_cited": v1.x reports also listed collected evidence of the
+    # required kinds, whether or not any finding cited it.
+    citation_mode: Literal["finding_cited", "legacy_auto_cited"] = "legacy_auto_cited"
     conflicting_evidence: list[EvidenceRef] = Field(default_factory=list)
     confidence: float = Field(ge=0.0, le=1.0)
     confidence_rationale: str

@@ -40,7 +40,6 @@ from svc_pathfinder.eval.manifest import (
 from svc_pathfinder.eval.runner import (
     _client,
     _git_commit,
-    _supporting_kinds,
     build_backend,
     build_task,
     load_case_manifest,
@@ -52,7 +51,7 @@ from svc_pathfinder.eval.runner import (
     write_run,
 )
 from svc_pathfinder.runtime.profiles import get_profile
-from svc_pathfinder.runtime.schema import EvidenceKind, SpecialistTask
+from svc_pathfinder.runtime.schema import SpecialistTask
 from svc_pathfinder.specialists.single_agent import SYSTEM_PROMPT as SINGLE_PROMPT
 from svc_pathfinder.specialists.vanilla_agent import SYSTEM_PROMPT as VANILLA_PROMPT
 from svc_pathfinder.tools.backends.cloudopsbench import CloudOpsBenchBackend
@@ -193,7 +192,6 @@ class CaseContext:
     label: dict[str, Any] | None
     label_sha256: str | None
     metadata_sha256: str | None
-    supporting_kinds: set[EvidenceKind]
 
 
 def load_case_context(case: dict[str, Any], dataset_root: Path) -> CaseContext:
@@ -218,7 +216,6 @@ def load_case_context(case: dict[str, Any], dataset_root: Path) -> CaseContext:
             dataset_root / "process-label" / case["case_id"] / "milestone.json"
         ),
         metadata_sha256=sha256_file(base / "metadata.json"),
-        supporting_kinds=_supporting_kinds(case),
     )
 
 
@@ -555,7 +552,6 @@ async def execute_run(
                 client=client,
                 config=config,
                 run_id=item.run_id,
-                supporting_kinds=ctx.supporting_kinds,
             )
         except Exception as exc:  # noqa: BLE001 - a harness failure ends this run, not the experiment
             error = f"HARNESS_ERROR: {type(exc).__name__}: {exc}"

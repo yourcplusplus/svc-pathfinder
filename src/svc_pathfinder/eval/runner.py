@@ -232,8 +232,12 @@ async def run_profile(
     client,
     config: RuntimeConfig,
     run_id: str,
-    supporting_kinds: set[EvidenceKind] | None = None,
 ) -> CoordinatorRun:
+    """V2 entry point. The report cites only evidence the findings cite.
+
+    Unlike ``run_experiment`` (the frozen v1.4 pipeline) this never forwards the
+    case manifest's evidence kinds into report building.
+    """
     profile = get_profile(profile_name)
     if profile.agent_mode == "multi":
         return await run_multi(
@@ -242,7 +246,6 @@ async def run_profile(
             client=client,
             config=config,
             run_id=run_id,
-            supporting_kinds=supporting_kinds,
             profile=profile,
         )
     if profile.name.value == "vanilla":
@@ -252,7 +255,6 @@ async def run_profile(
             client=client,
             config=config,
             run_id=run_id,
-            supporting_kinds=supporting_kinds,
         )
     return await run_single(
         task=task,
@@ -260,7 +262,6 @@ async def run_profile(
         client=client,
         config=config,
         run_id=run_id,
-        supporting_kinds=supporting_kinds,
         profile=profile,
     )
 

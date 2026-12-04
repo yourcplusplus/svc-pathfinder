@@ -8,6 +8,7 @@ from svc_pathfinder.runtime.schema import (
     Evidence,
     EvidenceKind,
     EvidenceRef,
+    Finding,
     Provenance,
     ReadOnlyAction,
     ReportStatus,
@@ -54,6 +55,33 @@ def _all_evidence(results: list[SpecialistResult]) -> dict[str, Evidence]:
     return out
 
 
+def _ref(evidence: Evidence) -> EvidenceRef:
+    return EvidenceRef(evidence_id=evidence.id, summary=evidence.summary)
+
+
+def _cited_refs(
+    results: list[SpecialistResult],
+    evidence: dict[str, Evidence],
+    top: Finding | None,
+) -> list[EvidenceRef]:
+    """Evidence the findings cite: the top finding first, then every other finding.
+
+    This is the only source of ``supporting_evidence``. Evidence that was collected
+    but never cited stays in ``available_evidence`` and is not part of the claim.
+    """
+    findings = [top] if top is not None else []
+    findings += [f for result in results for f in result.findings if f is not top]
+    refs: list[EvidenceRef] = []
+    seen: set[str] = set()
+    for finding in findings:
+        for evidence_id in finding.evidence_ids:
+            ev = evidence.get(evidence_id)
+            if ev is not None and evidence_id not in seen:
+                seen.add(evidence_id)
+                refs.append(_ref(ev))
+    return refs
+
+
 def build_report(
     *,
     task: SpecialistTask,
@@ -62,26 +90,30 @@ def build_report(
     provenance: Provenance,
     supporting_kinds: set[EvidenceKind] | None = None,
 ) -> DiagnosisReport:
+    """Build the report from the specialists' findings.
+
+    ``supporting_kinds`` is the legacy v1.x behaviour and exists only so
+    ``pilot-v1.4`` can be re-run verbatim: it adds every collected evidence of the
+    given kinds (they came from the case manifest, i.e. the answer key) to
+    ``supporting_evidence`` whether or not a finding cited it. V2 callers must
+    leave it as ``None``.
+    """
     evidence = _all_evidence(results)
     top = verdict.top_finding
+    citation_mode = "finding_cited"
 
-    supporting: list[EvidenceRef] = []
-    if top is not None:
-        seen: set[str] = set()
-        for eid in top.evidence_ids:
-            ev = evidence.get(eid)
-            if ev is not None and eid not in seen:
-                supporting.append(EvidenceRef(evidence_id=eid, summary=ev.summary))
-                seen.add(eid)
-        # Aggregated evidence: include other evidence kinds required for this
-        # root cause, so the report cites what the specialists actually collected.
+    supporting = _cited_refs(results, evidence, top)
+    if supporting_kinds is not None and top is not None:
+        citation_mode = "legacy_auto_cited"
+        seen = {ref.evidence_id for ref in supporting}
         required_kinds = set(REQUIRED_EVIDENCE.get(top.hypothesis, frozenset()))
-        required_kinds |= supporting_kinds or set()
+        required_kinds |= supporting_kinds
         for ev in evidence.values():
             if ev.id in seen or ev.kind not in required_kinds:
                 continue
-            supporting.append(EvidenceRef(evidence_id=ev.id, summary=ev.summary))
+            supporting.append(_ref(ev))
             seen.add(ev.id)
+    available = [_ref(ev) for ev in evidence.values()]
 
     conflicting: list[EvidenceRef] = []
     seen_conflicts: set[tuple[str, str]] = set()
@@ -165,6 +197,8 @@ def build_report(
         incident_summary=f"{task.symptom} (target {task.target.kind}/{task.target.name})",
         root_cause=root_cause,
         supporting_evidence=supporting,
+        available_evidence=available,
+        citation_mode=citation_mode,
         conflicting_evidence=conflicting,
         confidence=confidence,
         confidence_rationale=rationale,

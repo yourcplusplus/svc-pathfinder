@@ -5,7 +5,6 @@ A query that runs and comes back empty stays NO_DATA and still produces Evidence
 UNAVAILABLE, which produces no Evidence and never counts towards closure.
 """
 
-import asyncio
 import json
 from pathlib import Path
 
