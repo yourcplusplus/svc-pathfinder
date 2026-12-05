@@ -1,21 +1,37 @@
 """Stage 1 runner: Coverage Set x reps x profiles (72 unique runs when frozen).
 
-The plan comes from ``eval/v2/stage1_config.json``. Profiles are interleaved inside
-each case/rep so API drift over time affects all arms equally. A run stopped by an
-LLM transport error is retried and logged; model behaviour is never retried. Raw
-run directories are local-only under ``eval/results/``.
+The plan comes from ``eval/v2/stage1_config.json``. Profile order rotates by rep
+and the three arms of one case/rep run back to back, so API drift over time
+affects all arms equally.
+
+Failure policy, fixed before the experiment:
+
+- A provider failure (429/408/5xx, network) says nothing about the model. The
+  run is retried with backoff and, if the provider stays down, marked INFRA:
+  it carries no model result, leaves the primary metrics, and is listed.
+- A hung call that eats the wall clock is re-run once, then marked INFRA. A
+  wall-clock stop made of normal-speed calls is a scored run (BUDGET).
+- Model behaviour is never retried: an invalid answer or a step/token stop is
+  a scored run.
+- A malformed request (HTTP 400) is a scored run outcome; two in a row abort
+  the experiment. 401/402/403/404 abort at once.
+
+Raw run directories are local-only under ``eval/results/``.
 """
 
 from __future__ import annotations
 
 import argparse
 import asyncio
+import inspect
 import json
 import os
 import re
+import shutil
+import subprocess
 import time
 from collections import Counter
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -29,7 +45,7 @@ from svc_pathfinder.eval.aggregate_v2 import (
     render_stage1_md,
 )
 from svc_pathfinder.eval.badcase import BadcaseRegistry
-from svc_pathfinder.eval.grader_v2 import find_milestone, grade_run_v2
+from svc_pathfinder.eval.grader_v2 import GRADER_REVISION, find_milestone, grade_run_v2
 from svc_pathfinder.eval.manifest import (
     build_manifest,
     sha256_bytes,
@@ -50,8 +66,12 @@ from svc_pathfinder.eval.runner import (
     write_observations,
     write_run,
 )
+from svc_pathfinder.llm import OpenAICompatibleClient
 from svc_pathfinder.runtime.profiles import get_profile
 from svc_pathfinder.runtime.schema import SpecialistTask
+from svc_pathfinder.specialists.backend_workload import SYSTEM_PROMPT as BACKEND_PROMPT
+from svc_pathfinder.specialists.dns_network import SYSTEM_PROMPT as DNS_PROMPT
+from svc_pathfinder.specialists.service_config import SYSTEM_PROMPT as SERVICE_PROMPT
 from svc_pathfinder.specialists.single_agent import SYSTEM_PROMPT as SINGLE_PROMPT
 from svc_pathfinder.specialists.vanilla_agent import SYSTEM_PROMPT as VANILLA_PROMPT
 from svc_pathfinder.tools.backends.cloudopsbench import CloudOpsBenchBackend
@@ -61,10 +81,57 @@ EXPERIMENT_ID = "stage1"
 DEFAULT_CASE_MANIFEST = Path("eval/cases/hard.json")
 DEFAULT_STAGE_CONFIG = Path("eval/v2/stage1_config.json")
 DEFAULT_OUT = Path("eval/results/stage1")
-DEFAULT_BADCASE_ROOT = Path("eval/badcases")
-MAX_ATTEMPTS = 3
+MAX_ATTEMPTS = 3  # provider failures: the first try and two retries
+INFRA_TIMEOUT_RERUNS = 1  # a hung call is re-run once, then the run is marked INFRA
 RETRY_DELAYS_SECONDS: tuple[int, ...] = (5, 15)
+# One call this slow is provider stall. A wall-clock stop behind such a call is
+# INFRA; behind normal-speed calls it is the agent's own spend (BUDGET).
+INFRA_CALL_LATENCY_MS = 60_000
+FATAL_HTTP_STATUSES = frozenset({401, 402, 403, 404})
+TRANSIENT_HTTP_STATUSES = frozenset({408, 409, 429})
+# Consecutive runs ending without a model result, per cause, before the experiment stops.
+BREAKER_LIMITS: dict[str, int] = {
+    "model_protocol_error": 2,
+    "infra_failed": 3,
+    "harness_error": 3,
+    "grade_error": 3,
+}
+# Uncommitted changes here would make the recorded commit hash a lie.
+DIRTY_GUARD_PATHS: tuple[str, ...] = (
+    "src",
+    "tests",
+    "scripts",
+    "eval/v2",
+    "eval/cases",
+    "pyproject.toml",
+)
 RUN_FILES = ("report.json", "grade.json", "trace.jsonl", "observations.jsonl", "manifest.json")
+# Terminal states of a run that has no model result but still carries a grade record.
+MARKED_UNGRADED = ("infra_failed", "model_protocol_error")
+WALL_CLOCK_STOP = "WALL_CLOCK_EXHAUSTED"
+AGENT_PROMPTS: dict[str, dict[str, str]] = {
+    "vanilla": {"vanilla_agent": VANILLA_PROMPT},
+    "enhanced_single": {"single_agent": SINGLE_PROMPT},
+    "full_multi": {
+        "service_config": SERVICE_PROMPT,
+        "backend_workload": BACKEND_PROMPT,
+        "dns_network": DNS_PROMPT,
+    },
+}
+RESUME_GUARD_KEYS = (
+    "git_commit",
+    "hard_set_sha256",
+    "stage_config_sha256",
+    "tool_registry_sha256",
+    "profiles",
+    "agent_prompts",
+    "profile_order",
+    "runtime_config",
+    "dataset",
+)
+RUN_IDENTITY_KEYS = ("git_commit", "hard_set_sha256", "stage_config_sha256")
+# Files of an experiment that carry no benchmark snapshot and may be committed.
+COMMITTABLE_FILES = ("summary.json", "summary.md", "manifest.json", "attempts.jsonl")
 _HTTP_STATUS = re.compile(r"LLM HTTP (\d{3})")
 
 
@@ -104,9 +171,7 @@ def membership_from_config(
         return {profile: [] for profile in profiles}
     return {
         profile: sorted(
-            name
-            for name, entry in experiments.items()
-            if profile in (entry.get("configs") or [])
+            name for name, entry in experiments.items() if profile in (entry.get("configs") or [])
         )
         for profile in profiles
     }
@@ -133,15 +198,23 @@ def experiments_from_config(
     return out or dict(EXPERIMENTS)
 
 
+def profile_order(profiles: list[str], rep: int) -> list[str]:
+    """Fixed rotation by rep: 1 V→E→F, 2 E→F→V, 3 F→V→E. Never random."""
+    shift = (rep - 1) % len(profiles)
+    return profiles[shift:] + profiles[:shift]
+
+
 def plan_runs(
     cases: list[dict[str, Any]],
     reps: int,
     profiles: list[str],
     membership: dict[str, list[str]],
 ) -> list[RunPlan]:
-    """Case -> rep -> profile, so the three arms of one case/rep run back to back."""
+    """Case -> rep -> profile, so the arms of one case/rep run back to back."""
     if reps < 1:
         raise ValueError(f"reps must be >= 1, got {reps}")
+    if not profiles:
+        raise ValueError("no profile to run")
     return [
         RunPlan(
             case_key=str(case["id"]),
@@ -153,7 +226,7 @@ def plan_runs(
         )
         for case in cases
         for rep in range(1, reps + 1)
-        for profile in profiles
+        for profile in profile_order(profiles, rep)
     ]
 
 
@@ -163,21 +236,169 @@ def tool_registry_hash(tool_profile: str) -> str:
     return sha256_bytes(payload.encode())
 
 
-def llm_error_retryable(error: str) -> bool:
-    """Transport failures, 408/409/429 and 5xx are retried; other 4xx are fatal."""
-    match = _HTTP_STATUS.search(error)
-    if match is None:
-        return True
-    code = int(match.group(1))
-    return code in {408, 409, 429} or code >= 500
+def prompt_hashes(profile: str) -> dict[str, str]:
+    return {name: sha256_text(text) for name, text in AGENT_PROMPTS.get(profile, {}).items()}
+
+
+def llm_client_timeout_seconds() -> float:
+    """The client's own timeout, read from its signature so it cannot drift."""
+    return float(inspect.signature(OpenAICompatibleClient).parameters["timeout_seconds"].default)
+
+
+def resolve_config(config: RuntimeConfig | None, stage_config: dict[str, Any]) -> RuntimeConfig:
+    """Env-backed config; the pre-registered wall clock in the stage config wins."""
+    config = config or RuntimeConfig.from_env()
+    seconds = (stage_config.get("budget") or {}).get("wall_clock_seconds")
+    return config if seconds is None else replace(config, wall_clock_seconds=int(seconds))
+
+
+def dirty_paths(paths: tuple[str, ...] = DIRTY_GUARD_PATHS) -> list[str]:
+    """Changed or untracked files under the guarded paths."""
+    result = subprocess.run(
+        ["git", "status", "--porcelain", "--", *paths],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    return [line[3:].strip() for line in result.stdout.splitlines() if line.strip()]
+
+
+def _read_json(path: Path) -> dict[str, Any] | None:
+    try:
+        return json.loads(path.read_text())
+    except (OSError, json.JSONDecodeError):
+        return None
 
 
 def run_state(run_dir: Path) -> str:
-    """complete | needs_attention (report exists, grade/artifacts missing) | pending."""
+    """complete | infra_failed | model_protocol_error | needs_attention | pending."""
+    if not run_dir.is_dir():
+        return "pending"
+    meta = (_read_json(run_dir / "grade.json") or {}).get("stage1") or {}
+    if meta.get("outcome") in MARKED_UNGRADED:
+        return str(meta["outcome"])
     present = {name for name in RUN_FILES if (run_dir / name).is_file()}
     if present == set(RUN_FILES):
         return "complete"
     return "needs_attention" if "report.json" in present else "pending"
+
+
+# ── failure classification ───────────────────────────────────────────────────
+
+
+@dataclass(frozen=True)
+class LLMFailure:
+    kind: str  # transient | protocol | fatal
+    infra_kind: str  # provider_unavailable | provider_timeout | model_protocol_error | fatal_http
+    error: str
+    http_status: int | None
+    error_kind: str | None
+    latency_ms: int | None = None
+
+
+def classify_llm_failure(
+    *,
+    http_status: int | None,
+    error_kind: str | None,
+    error: str,
+    latency_ms: int | None = None,
+) -> LLMFailure:
+    """Type one LLM failure: retried, scored, or fatal.
+
+    Anything without a status and without a timeout is still treated as
+    transient: it is bounded by MAX_ATTEMPTS and by the breaker either way.
+    """
+    if http_status is not None:
+        if http_status in FATAL_HTTP_STATUSES:
+            return LLMFailure("fatal", "fatal_http", error, http_status, error_kind, latency_ms)
+        if http_status >= 500 or http_status in TRANSIENT_HTTP_STATUSES:
+            return LLMFailure(
+                "transient", "provider_unavailable", error, http_status, error_kind, latency_ms
+            )
+        return LLMFailure(
+            "protocol", "model_protocol_error", error, http_status, error_kind, latency_ms
+        )
+    if error_kind == "timeout":
+        return LLMFailure("transient", "provider_timeout", error, None, error_kind, latency_ms)
+    return LLMFailure("transient", "provider_unavailable", error, None, error_kind, latency_ms)
+
+
+def llm_failure(run) -> LLMFailure | None:
+    """The run's first LLM failure, typed from the structured trace event.
+
+    A client that raises a plain exception leaves only its message; the status
+    is then read from the text.
+    """
+    for event in run.session.events:
+        if event.type != "error":
+            continue
+        payload = event.payload
+        error = str(payload.get("error") or "")
+        if not error.startswith("LLM_ERROR"):
+            continue
+        status = payload.get("http_status")
+        if status is None:
+            match = _HTTP_STATUS.search(error)
+            status = int(match.group(1)) if match else None
+        return classify_llm_failure(
+            http_status=status,
+            error_kind=payload.get("error_kind"),
+            error=error,
+            latency_ms=payload.get("latency_ms"),
+        )
+    return None
+
+
+def _agent_errors(run) -> list[str]:
+    # A validation error quotes part of the model output; keep only the head.
+    return [" ".join(result.error.split())[:200] for result in run.results if result.error]
+
+
+def slowest_llm_call_ms(run) -> int:
+    return max(
+        (
+            int(event.payload.get("latency_ms") or 0)
+            for event in run.session.events
+            if event.type == "llm_call"
+        ),
+        default=0,
+    )
+
+
+def hung_call_infra(run) -> LLMFailure | None:
+    """A wall-clock stop is INFRA only when one slow call caused it."""
+    if WALL_CLOCK_STOP not in _agent_errors(run):
+        return None
+    slowest = slowest_llm_call_ms(run)
+    if slowest < INFRA_CALL_LATENCY_MS:
+        return None
+    return LLMFailure(
+        "transient",
+        "provider_timeout",
+        f"INFRA_TIMEOUT: wall clock stopped behind one call of {slowest} ms",
+        None,
+        "timeout",
+        slowest,
+    )
+
+
+def run_outcome(run) -> str:
+    """completed | agent_error | budget_timeout: every one is a scored result."""
+    errors = _agent_errors(run)
+    if WALL_CLOCK_STOP in errors:
+        return "budget_timeout"
+    return "agent_error" if errors else "completed"
+
+
+def response_models(run) -> list[str]:
+    return sorted(
+        {
+            model
+            for event in run.session.events
+            if event.type == "run_end"
+            for model in (event.payload.get("response_models") or [])
+        }
+    )
 
 
 # ── local data ────────────────────────────────────────────────────────────────
@@ -202,9 +423,7 @@ def load_case_context(case: dict[str, Any], dataset_root: Path) -> CaseContext:
         metadata.get("namespace") or case["namespace"], case["target_service"]
     )
     ports = [
-        int(port.get("port"))
-        for port in service.get("ports") or []
-        if port.get("port") is not None
+        int(port.get("port")) for port in service.get("ports") or [] if port.get("port") is not None
     ]
     return CaseContext(
         case=case,
@@ -237,20 +456,23 @@ def preflight(contexts: dict[str, CaseContext]) -> dict[str, Any]:
                 "target_service": case["target_service"],
                 "service_ports": ctx.service_ports,
                 "milestones": len(milestones),
-                "has_completion_formula": (ctx.label or {}).get("completion_formula")
-                is not None,
+                "has_completion_formula": (ctx.label or {}).get("completion_formula") is not None,
                 "required_evidence_kinds": len(case.get("required_evidence") or []),
                 "frozen_hashes_match": hashes_ok,
             }
         )
         if not ctx.service_ports:
-            problems.append(f"{key}: target service {case['target_service']} not found or has no port")
+            problems.append(
+                f"{key}: target service {case['target_service']} not found or has no port"
+            )
         if not milestones or (ctx.label or {}).get("completion_formula") is None:
             problems.append(f"{key}: process label missing milestones/completion_formula")
         if not case.get("required_evidence"):
             problems.append(f"{key}: case manifest has no required_evidence")
         if not hashes_ok:
-            problems.append(f"{key}: local label/metadata hash differs from the frozen case manifest")
+            problems.append(
+                f"{key}: local label/metadata hash differs from the frozen case manifest"
+            )
     return {"ok": not problems, "cases": rows, "problems": problems}
 
 
@@ -303,34 +525,51 @@ def experiment_manifest(
         git_commit=git_commit,
         tool_backend="cloudopsbench-snapshot",
     )
+    runtime_config = {
+        key: value
+        for key, value in asdict(config).items()
+        if key not in ("dataset_root", "artifacts_dir", "model_id")
+    }
     manifest.update(
         {
             "grader_version": 2,
+            "grader_revision": GRADER_REVISION,
             "stage_config": stage_config,
             "stage_config_sha256": sha256_file(stage_config_path),
             "hard_set_id": case_manifest.get("version"),
             "hard_set_sha256": case_manifest_sha256,
             "hard_set_frozen": bool(case_manifest.get("frozen")),
             "profiles": {name: get_profile(name).flags() for name in profiles},
+            "agent_prompts": {name: prompt_hashes(name) for name in profiles},
+            "profile_order": [
+                {"rep": rep, "order": profile_order(profiles, rep)} for rep in range(1, reps + 1)
+            ],
+            "runtime_config": runtime_config,
             "experiment_membership": membership,
             "experiments": {
                 name: {"baseline": pair[0], "treatment": pair[1]}
                 for name, pair in experiments_from_config(stage_config).items()
             },
             "budget_scope": "task",
-            "budget_profiles": {
-                name: task_budget_profile(name, config) for name in profiles
-            },
+            "budget_profiles": {name: task_budget_profile(name, config) for name in profiles},
             "tool_registry_sha256": {
-                name: tool_registry_hash(get_profile(name).tool_profile)
-                for name in profiles
+                name: tool_registry_hash(get_profile(name).tool_profile) for name in profiles
             },
             "repeats": reps,
             "run_count": len(plan),
             "expected_runs": len(plan),
-            "interleaving": "case -> rep -> profile",
+            "interleaving": "case -> rep -> profile; profile order rotates by rep",
             "max_attempts": MAX_ATTEMPTS,
-            "retry_policy": "LLM transport errors only; model output is never retried",
+            "infra_timeout_reruns": INFRA_TIMEOUT_RERUNS,
+            "infra_call_latency_ms": INFRA_CALL_LATENCY_MS,
+            "llm_client_timeout_seconds": llm_client_timeout_seconds(),
+            "retry_policy": (
+                "provider failures (408/409/429/5xx, network) retried up to "
+                f"{MAX_ATTEMPTS} attempts with backoff {list(RETRY_DELAYS_SECONDS)}; a hung call "
+                f"re-run {INFRA_TIMEOUT_RERUNS} time(s); model output and budget stops are never retried; "
+                f"HTTP 400 is a scored run outcome; {sorted(FATAL_HTTP_STATUSES)} abort the experiment"
+            ),
+            "breaker_limits": dict(BREAKER_LIMITS),
             "overrides": overrides,
             "run_plan": [item.as_dict() for item in plan],
             "started_at": _now(),
@@ -340,8 +579,8 @@ def experiment_manifest(
 
 
 def _guard_resume(existing: dict[str, Any], fresh: dict[str, Any]) -> None:
-    """Refuse to append runs from a different commit/model/plan to one experiment."""
-    for key in ("git_commit", "hard_set_sha256", "stage_config_sha256"):
+    """Refuse to append runs from a different commit, model, prompt or dataset."""
+    for key in RESUME_GUARD_KEYS:
         if existing.get(key) != fresh.get(key):
             raise ValueError(
                 f"refusing to resume: manifest {key} {existing.get(key)!r} != {fresh.get(key)!r}"
@@ -350,6 +589,36 @@ def _guard_resume(existing: dict[str, Any], fresh: dict[str, Any]) -> None:
         raise ValueError("refusing to resume: model_id differs from the experiment manifest")
     if existing.get("run_plan") != fresh.get("run_plan"):
         raise ValueError("refusing to resume: run plan differs from the experiment manifest")
+
+
+def run_identity_mismatch(run_dir: Path, experiment: dict[str, Any], item: RunPlan) -> str | None:
+    """Why a stored run does not belong to this experiment, or None.
+
+    Checked before a stored run is skipped on resume: a run directory written
+    by another commit, prompt set or dataset must not be counted silently.
+    """
+    manifest = _read_json(run_dir / "manifest.json")
+    grade = _read_json(run_dir / "grade.json") or {}
+    recorded = manifest if manifest is not None else (grade.get("stage1") or {})
+    expected: dict[str, Any] = {key: experiment.get(key) for key in RUN_IDENTITY_KEYS}
+    if manifest is not None:
+        expected.update(
+            {
+                "profile_flags": get_profile(item.profile).flags(),
+                "tool_registry_sha256": (experiment.get("tool_registry_sha256") or {}).get(
+                    item.profile
+                ),
+                "agent_prompts": prompt_hashes(item.profile),
+                "budget_profile": (experiment.get("budget_profiles") or {}).get(item.profile),
+            }
+        )
+    for key, value in expected.items():
+        if recorded.get(key) != value:
+            return f"{key} {recorded.get(key)!r} != {value!r}"
+    recorded_run_id = (manifest or grade).get("run_id")
+    if recorded_run_id is not None and recorded_run_id != item.run_id:
+        return f"run_id {recorded_run_id!r} != {item.run_id!r}"
+    return None
 
 
 def run_manifest(
@@ -381,15 +650,10 @@ def run_manifest(
         tool_backend="cloudopsbench-snapshot",
         profile=profile,
     )
-    if item.profile == "vanilla":
-        agent_prompts = {"vanilla_agent": VANILLA_PROMPT}
-    elif profile.is_single:
-        agent_prompts = {"single_agent": SINGLE_PROMPT}
-    else:
-        agent_prompts = {}
     manifest.update(
         {
             "grader_version": 2,
+            "grader_revision": GRADER_REVISION,
             "experiment_id": EXPERIMENT_ID,
             "experiment_membership": list(item.experiment_membership),
             "experiment_variant": item.profile,
@@ -407,7 +671,8 @@ def run_manifest(
             "hard_set_id": experiment["hard_set_id"],
             "hard_set_sha256": experiment["hard_set_sha256"],
             "label_sha256": ctx.label_sha256,
-            "agent_prompts": {name: sha256_text(text) for name, text in agent_prompts.items()},
+            "agent_prompts": prompt_hashes(item.profile),
+            "response_models": response_models(run),
             "stage_config_sha256": experiment["stage_config_sha256"],
             "repeats": experiment["repeats"],
             "run_count": experiment["run_count"],
@@ -427,8 +692,8 @@ def run_manifest(
 def check_run_artifacts(run_dir: Path, profile_name: str) -> dict[str, Any]:
     """Re-read a finished run from disk and check flags, manifest, trace and grade."""
     expected = get_profile(profile_name).flags()
-    manifest = json.loads((run_dir / "manifest.json").read_text())
-    grade = json.loads((run_dir / "grade.json").read_text())
+    manifest = _read_json(run_dir / "manifest.json") or {}
+    grade = _read_json(run_dir / "grade.json") or {}
     events = [
         json.loads(line)
         for line in (run_dir / "trace.jsonl").read_text().splitlines()
@@ -456,7 +721,9 @@ def check_run_artifacts(run_dir: Path, profile_name: str) -> dict[str, Any]:
             and bool(manifest.get("dataset", {}).get("case_files"))
             and bool(manifest.get("prompts"))
         ),
-        "trace_ok": types["run_start"] > 0 and types["context_snapshot"] > 0 and types["run_end"] > 0,
+        "trace_ok": types["run_start"] > 0
+        and types["context_snapshot"] > 0
+        and types["run_end"] > 0,
         "handoff_ok": (types["handoff"] > 0) == (profile_name == "full_multi"),
         "grade_ok": (
             grade.get("grader_version") == 2
@@ -475,14 +742,37 @@ def check_run_artifacts(run_dir: Path, profile_name: str) -> dict[str, Any]:
 
 @dataclass
 class RunOutcome:
-    status: str  # ok | error
+    state: str  # graded | infra_failed | model_protocol_error | fatal | harness_error | grade_error
     error: str | None = None
+    failure: LLMFailure | None = None
     attempts: list[dict[str, Any]] = field(default_factory=list)
     grade: dict[str, Any] | None = None
 
 
-def _agent_errors(run) -> list[str]:
-    return [result.error for result in run.results if result.error]
+class CircuitBreaker:
+    """Stop the experiment when runs keep failing for reasons outside the model.
+
+    Counts consecutive runs without a model result, per cause; a graded run
+    resets every counter. A fatal failure stops the experiment at once.
+    """
+
+    def __init__(self, limits: dict[str, int] | None = None) -> None:
+        self.limits = dict(limits or BREAKER_LIMITS)
+        self.streak: Counter[str] = Counter()
+
+    def note(self, state: str) -> str | None:
+        """Record one run's state; return the reason to abort, or None."""
+        if state == "graded":
+            self.streak.clear()
+            return None
+        if state == "fatal":
+            return "fatal failure"
+        if state not in self.limits:
+            return None
+        self.streak[state] += 1
+        if self.streak[state] >= self.limits[state]:
+            return f"{self.streak[state]} consecutive runs {state}"
+        return None
 
 
 def _write_trace(path: Path, run) -> None:
@@ -491,9 +781,7 @@ def _write_trace(path: Path, run) -> None:
             handle.write(event.model_dump_json() + "\n")
 
 
-def _save_failed_attempt(
-    failed_dir: Path, attempt: int, record: dict[str, Any], run
-) -> None:
+def _save_failed_attempt(failed_dir: Path, attempt: int, record: dict[str, Any], run) -> None:
     """Keep the trace of a discarded attempt; the final run dir is not polluted."""
     failed_dir.mkdir(parents=True, exist_ok=True)
     (failed_dir / f"attempt-{attempt}.json").write_text(
@@ -501,6 +789,73 @@ def _save_failed_attempt(
     )
     if run is not None:
         _write_trace(failed_dir / f"attempt-{attempt}-trace.jsonl", run)
+
+
+def ungraded_record(
+    item: RunPlan,
+    *,
+    outcome: str,
+    failure: LLMFailure,
+    attempts: list[dict[str, Any]],
+    experiment: dict[str, Any],
+    git_commit: str,
+) -> dict[str, Any]:
+    """The grade record of a run that has no model result.
+
+    An INFRA run has null metrics (nothing was measured); a protocol error is a
+    scored outcome with zero on every result metric.
+    """
+    scored = outcome == "model_protocol_error"
+    zero_or_none = 0 if scored else None
+    used = Counter()
+    for entry in attempts:
+        budget = entry.get("budget_used") or {}
+        used["input_tokens"] += int(budget.get("input_tokens") or 0)
+        used["output_tokens"] += int(budget.get("output_tokens") or 0)
+        used["llm_calls"] += int(budget.get("llm_calls") or 0)
+        used["tool_calls"] += int(budget.get("tool_calls") or 0)
+    return {
+        "run_id": item.run_id,
+        "case_key": item.case_key,
+        "case_id": item.case_id,
+        "profile": item.profile,
+        "report_status": None,
+        "grader_version": 2,
+        "grader_revision": GRADER_REVISION,
+        "domain": {
+            "task_success": zero_or_none,
+            "root_cause_correct": zero_or_none,
+            "evidence_coverage": None,
+            "forbidden_conclusion": None,
+        },
+        "runtime": {"unauthorized": {"executed": None}},
+        "domain_v2": {
+            "required_evidence_closure": zero_or_none,
+            "required_evidence_coverage": None,
+            "minimal_evidence_closure": None,
+            "process_milestone_closure": None,
+            "unsupported_claim_rate": None,
+        },
+        "runtime_v2": {"evidence_efficiency": None},
+        "failure_class_v2": outcome.upper(),
+        "stage1": {
+            "experiment_id": EXPERIMENT_ID,
+            "profile": item.profile,
+            "case_key": item.case_key,
+            "case_id": item.case_id,
+            "rep": item.rep,
+            "outcome": outcome,
+            "infra_kind": failure.infra_kind,
+            "error": failure.error[:300],
+            "http_status": failure.http_status,
+            "attempts": len(attempts),
+            "git_commit": git_commit,
+            "hard_set_sha256": experiment["hard_set_sha256"],
+            "stage_config_sha256": experiment["stage_config_sha256"],
+            "budget_used": dict(used),
+            "cost": None,
+        },
+    }
 
 
 async def execute_run(
@@ -520,11 +875,13 @@ async def execute_run(
     git_commit: str,
     retry_delays: tuple[int, ...],
 ) -> RunOutcome:
-    """Run one planned run to a graded directory or a recorded error.
+    """Run one planned run to a graded directory or a recorded terminal state.
 
-    Only LLM transport errors are retried. Whatever the model concluded counts.
+    Provider failures are retried and then marked INFRA. Whatever the model
+    concluded counts and is never retried.
     """
     attempts: list[dict[str, Any]] = []
+    timeout_reruns = 0
 
     def record(**fields: Any) -> dict[str, Any]:
         entry = {
@@ -539,6 +896,31 @@ async def execute_run(
         with attempts_log.open("a") as handle:
             handle.write(json.dumps(entry, ensure_ascii=False) + "\n")
         return entry
+
+    def ungraded(state: str, outcome: str, failure: LLMFailure, run) -> RunOutcome:
+        grade = ungraded_record(
+            item,
+            outcome=outcome,
+            failure=failure,
+            attempts=attempts,
+            experiment=experiment,
+            git_commit=git_commit,
+        )
+        run_dir.mkdir(parents=True, exist_ok=True)
+        (run_dir / "grade.json").write_text(json.dumps(grade, indent=2, ensure_ascii=False))
+        (run_dir / "error.json").write_text(
+            json.dumps(
+                {"run_id": item.run_id, "error": failure.error, "attempts": attempts},
+                indent=2,
+                ensure_ascii=False,
+            )
+        )
+        if run is not None:
+            _write_trace(run_dir / "trace.jsonl", run)
+            write_observations(run_dir, run)
+        return RunOutcome(
+            state, error=failure.error, failure=failure, attempts=attempts, grade=grade
+        )
 
     for attempt in range(1, MAX_ATTEMPTS + 1):
         started_at = _now()
@@ -556,27 +938,50 @@ async def execute_run(
         except Exception as exc:  # noqa: BLE001 - a harness failure ends this run, not the experiment
             error = f"HARNESS_ERROR: {type(exc).__name__}: {exc}"
             entry = record(
-                attempt=attempt, started_at=started_at, finished_at=_now(),
-                status="error", kind="harness_exception", error=error, retryable=False,
+                attempt=attempt,
+                started_at=started_at,
+                finished_at=_now(),
+                status="error",
+                kind="harness_exception",
+                error=error,
+                retryable=False,
             )
             _save_failed_attempt(failed_dir, attempt, entry, None)
-            return RunOutcome("error", error=error, attempts=attempts)
+            return RunOutcome("harness_error", error=error, attempts=attempts)
 
         e2e_latency_ms = int((time.perf_counter() - timer) * 1000)
         finished_at = _now()
-        transport = [
-            error for error in _agent_errors(run) if error.startswith("LLM_ERROR:")
-        ]
-        if transport:
-            retryable = llm_error_retryable(transport[0])
+        failure = llm_failure(run) or hung_call_infra(run)
+        if failure is not None:
+            hung = failure.infra_kind == "provider_timeout"
+            exhausted = (
+                failure.kind != "transient"
+                or (hung and timeout_reruns >= INFRA_TIMEOUT_RERUNS)
+                or attempt == MAX_ATTEMPTS
+            )
+            timeout_reruns += int(hung)
             entry = record(
-                attempt=attempt, started_at=started_at, finished_at=finished_at,
-                status="error", kind="llm_error", error=transport[0], retryable=retryable,
-                e2e_latency_ms=e2e_latency_ms, budget_used=used_budget(run),
+                attempt=attempt,
+                started_at=started_at,
+                finished_at=finished_at,
+                status="error",
+                kind="llm_error",
+                failure_kind=failure.kind,
+                infra_kind=failure.infra_kind,
+                http_status=failure.http_status,
+                latency_ms=failure.latency_ms,
+                error=failure.error[:500],
+                retryable=not exhausted,
+                e2e_latency_ms=e2e_latency_ms,
+                budget_used=used_budget(run),
             )
             _save_failed_attempt(failed_dir, attempt, entry, run)
-            if not retryable or attempt == MAX_ATTEMPTS:
-                return RunOutcome("error", error=transport[0], attempts=attempts)
+            if failure.kind == "fatal":
+                return RunOutcome("fatal", error=failure.error, failure=failure, attempts=attempts)
+            if failure.kind == "protocol":
+                return ungraded("model_protocol_error", "model_protocol_error", failure, run)
+            if exhausted:
+                return ungraded("infra_failed", "infra_failed", failure, run)
             delay = retry_delays[min(attempt - 1, len(retry_delays) - 1)]
             if delay > 0:
                 await asyncio.sleep(delay)
@@ -602,9 +1007,15 @@ async def execute_run(
         except Exception as exc:  # noqa: BLE001 - keep the model output, flag the grader failure
             error = f"GRADE_ERROR: {type(exc).__name__}: {exc}"
             entry = record(
-                attempt=attempt, started_at=started_at, finished_at=finished_at,
-                status="error", kind="grade_exception", error=error, retryable=False,
-                e2e_latency_ms=e2e_latency_ms, budget_used=used_budget(run),
+                attempt=attempt,
+                started_at=started_at,
+                finished_at=finished_at,
+                status="error",
+                kind="grade_exception",
+                error=error,
+                retryable=False,
+                e2e_latency_ms=e2e_latency_ms,
+                budget_used=used_budget(run),
             )
             # The model output is the expensive part: keep it, but write no grade.json,
             # so a later resume flags the run instead of paying for it again.
@@ -612,9 +1023,10 @@ async def execute_run(
             (run_dir / "report.json").write_text(run.report.model_dump_json(indent=2))
             _write_trace(run_dir / "trace.jsonl", run)
             write_observations(run_dir, run)
-            return RunOutcome("error", error=error, attempts=attempts)
+            return RunOutcome("grade_error", error=error, attempts=attempts)
 
         root = run.report.root_cause
+        outcome = run_outcome(run)
         grade["stage1"] = {
             "experiment_id": EXPERIMENT_ID,
             "profile": item.profile,
@@ -622,12 +1034,18 @@ async def execute_run(
             "case_id": item.case_id,
             "rep": item.rep,
             "experiment_membership": list(item.experiment_membership),
+            "outcome": outcome,
+            "infra_kind": None,
             "e2e_latency_ms": e2e_latency_ms,
             "started_at": started_at,
             "finished_at": finished_at,
             "attempts": attempt,
+            "git_commit": git_commit,
+            "hard_set_sha256": experiment["hard_set_sha256"],
+            "stage_config_sha256": experiment["stage_config_sha256"],
             "reported_root_cause": root.category.value if root is not None else None,
             "agent_errors": _agent_errors(run),
+            "response_models": response_models(run),
             "budget_used": used_budget(run),
             "cost": cost_metrics(used_budget(run), e2e_latency_ms),
         }
@@ -635,12 +1053,17 @@ async def execute_run(
         write_observations(run_dir, run)
         write_manifest(run_dir / "manifest.json", manifest)
         record(
-            attempt=attempt, started_at=started_at, finished_at=finished_at, status="ok",
-            e2e_latency_ms=e2e_latency_ms, budget_used=used_budget(run),
+            attempt=attempt,
+            started_at=started_at,
+            finished_at=finished_at,
+            status="ok",
+            outcome=outcome,
+            e2e_latency_ms=e2e_latency_ms,
+            budget_used=used_budget(run),
             report_status=grade.get("report_status"),
         )
-        return RunOutcome("ok", grade=grade, attempts=attempts)
-    return RunOutcome("error", error="no attempt made", attempts=attempts)
+        return RunOutcome("graded", grade=grade, attempts=attempts)
+    return RunOutcome("harness_error", error="no attempt made", attempts=attempts)
 
 
 def compact_row(grade: dict[str, Any]) -> dict[str, Any]:
@@ -653,6 +1076,8 @@ def compact_row(grade: dict[str, Any]) -> dict[str, Any]:
         "case_key": grade.get("case_key"),
         "profile": grade.get("profile"),
         "rep": meta.get("rep"),
+        "outcome": meta.get("outcome") or "completed",
+        "infra_kind": meta.get("infra_kind"),
         "report_status": grade.get("report_status"),
         "reported_root_cause": meta.get("reported_root_cause"),
         "task_success": domain.get("task_success"),
@@ -660,12 +1085,57 @@ def compact_row(grade: dict[str, Any]) -> dict[str, Any]:
         "required_evidence_closure": domain_v2.get("required_evidence_closure"),
         "required_evidence_coverage": domain_v2.get("required_evidence_coverage"),
         "evidence_efficiency": runtime_v2.get("evidence_efficiency"),
-        "joint_rca_correct": domain_v2.get("joint_rca_correct"),
         "failure_class_v2": grade.get("failure_class_v2"),
         "agent_errors": meta.get("agent_errors") or [],
         "cost": meta.get("cost"),
         "attempts": meta.get("attempts"),
     }
+
+
+def retry_cost(attempts_log: Path) -> dict[str, Any]:
+    """Spending of discarded attempts, per profile and in total.
+
+    Read from the attempt log, so it covers earlier invocations too. It is kept
+    apart from the per-run cost metrics, which hold the final attempt only.
+    """
+    total: Counter[str] = Counter()
+    by_profile: dict[str, Counter[str]] = {}
+    lines = attempts_log.read_text().splitlines() if attempts_log.is_file() else []
+    for line in lines:
+        entry = json.loads(line)
+        if entry.get("status") != "error":
+            continue
+        used = entry.get("budget_used") or {}
+        profile = by_profile.setdefault(str(entry.get("profile")), Counter())
+        for counter in (total, profile):
+            counter["attempts"] += 1
+            counter["tokens"] += int(used.get("input_tokens") or 0) + int(
+                used.get("output_tokens") or 0
+            )
+            counter["llm_calls"] += int(used.get("llm_calls") or 0)
+            counter["tool_calls"] += int(used.get("tool_calls") or 0)
+            counter["e2e_latency_ms"] += int(entry.get("e2e_latency_ms") or 0)
+    keys = ("attempts", "tokens", "llm_calls", "tool_calls", "e2e_latency_ms")
+    return {
+        **{key: total.get(key, 0) for key in keys},
+        "by_profile": {name: dict(counter) for name, counter in sorted(by_profile.items())},
+    }
+
+
+def export_committable(out_dir: str | Path, target: str | Path) -> list[str]:
+    """Copy the files that carry no benchmark snapshot: summary, manifest, grades, attempts."""
+    out_dir, target = Path(out_dir), Path(target)
+    sources = [out_dir / name for name in COMMITTABLE_FILES]
+    sources += sorted((out_dir / "runs").glob("*/grade.json"))
+    copied: list[str] = []
+    for source in sources:
+        if not source.is_file():
+            continue
+        destination = target / source.relative_to(out_dir)
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(source, destination)
+        copied.append(str(source.relative_to(out_dir)))
+    return copied
 
 
 async def run_stage1(
@@ -681,9 +1151,12 @@ async def run_stage1(
     case_keys: list[str] | None = None,
     reps: int | None = None,
     profiles: list[str] | None = None,
-    badcase_root: str | Path | None = DEFAULT_BADCASE_ROOT,
+    badcase_root: str | Path | None | bool = None,
     retry_delays: tuple[int, ...] = RETRY_DELAYS_SECONDS,
     plan_only: bool = False,
+    allow_dirty: bool = False,
+    retry_infra: bool = False,
+    export_committable_to: str | Path | None = None,
     log=print,
 ) -> dict[str, Any]:
     load_env()
@@ -692,13 +1165,13 @@ async def run_stage1(
     api_key = api_key or os.getenv("SVCPATH_API_KEY", "")
     if not plan_only and (not model_id or not api_key):
         raise SystemExit("Stage 1 requires SVCPATH_MODEL_ID and SVCPATH_API_KEY")
-    config = config or RuntimeConfig()
 
     case_manifest_path = Path(case_manifest_path)
     stage_config_path = Path(stage_config_path)
     case_manifest = load_case_manifest(case_manifest_path)
     case_manifest_sha256 = verify_case_manifest(case_manifest_path)
     stage_config = load_stage_config(stage_config_path)
+    config = resolve_config(config, stage_config)
 
     overrides: dict[str, Any] = {}
     cases = list(case_manifest["cases"])
@@ -723,16 +1196,27 @@ async def run_stage1(
             f"but the case manifest and config produce {len(plan)}"
         )
     dataset_root = Path(dataset_root or case_manifest["dataset"]["root"])
-    contexts = {
-        case["id"]: load_case_context(case, dataset_root) for case in cases
-    }
+    contexts = {case["id"]: load_case_context(case, dataset_root) for case in cases}
     check = preflight(contexts)
     if not check["ok"]:
         raise ValueError("preflight failed: " + "; ".join(check["problems"]))
     if plan_only:
-        log(json.dumps({"preflight": check, "plan": [item.as_dict() for item in plan]},
-                       indent=2, ensure_ascii=False))
+        log(
+            json.dumps(
+                {"preflight": check, "plan": [item.as_dict() for item in plan]},
+                indent=2,
+                ensure_ascii=False,
+            )
+        )
         return {"preflight": check, "plan": [item.as_dict() for item in plan]}
+
+    if not allow_dirty:
+        dirty = dirty_paths()
+        if dirty:
+            raise SystemExit(
+                "refusing to run on a dirty tree; commit first (the manifest records only the commit): "
+                + ", ".join(dirty)
+            )
 
     git_commit = _git_commit()
     experiment = experiment_manifest(
@@ -758,25 +1242,52 @@ async def run_stage1(
     manifest_path = out_dir / "manifest.json"
     previous = None
     if manifest_path.is_file():
-        previous = json.loads(manifest_path.read_text())
+        previous = _read_json(manifest_path)
+        if previous is None:
+            raise ValueError(f"{manifest_path} is not readable JSON; refusing to resume")
         _guard_resume(previous, experiment)
     else:
         write_manifest(manifest_path, experiment)
+    # Badcases are staged next to the results until a person triages them.
+    if badcase_root is None:
+        badcase_root = out_dir / "badcases_incoming"
+    elif badcase_root is False:
+        badcase_root = None
+    else:
+        badcase_root = Path(badcase_root)
     attempts_log = out_dir / "attempts.jsonl"
     registry = BadcaseRegistry(badcase_root) if badcase_root is not None else None
     badcase_errors: list[dict[str, str]] = []
+    captured: set[str] = set()
+    badcases: list[dict[str, Any]] = []
 
     def capture(run_dir: Path, item: RunPlan) -> None:
-        if registry is None:
+        """Stage a badcase for this run once; triage moves it to the shared registry."""
+        if registry is None or item.run_id in captured:
+            return
+        if any(str(run_dir) in (row.source_run_refs or []) for row in registry.load()):
+            captured.add(item.run_id)
             return
         try:
-            registry.capture(
+            row = registry.capture(
                 run_dir,
                 case={**contexts[item.case_key].case, "profile": item.profile},
                 source_type="stage1_run",
             )
         except Exception as exc:  # noqa: BLE001 - registry failure must not stop the experiment
             badcase_errors.append({"run_id": item.run_id, "error": f"{type(exc).__name__}: {exc}"})
+            return
+        captured.add(item.run_id)
+        if row is not None:
+            badcases.append(
+                {
+                    "run_id": item.run_id,
+                    "badcase_id": row.badcase_id,
+                    "case_key": item.case_key,
+                    "profile": item.profile,
+                    "failure_stage": row.failure_stage,
+                }
+            )
 
     started = time.perf_counter()
     started_at = _now()
@@ -784,28 +1295,75 @@ async def run_stage1(
     rows: list[dict[str, Any]] = []
     errors: list[dict[str, Any]] = []
     attention: list[str] = []
+    infra_runs: list[dict[str, Any]] = []
     checks: dict[str, Any] = {}
+    abort: dict[str, Any] | None = None
     resumed = 0
     infra_failed_attempts = 0
-    budget_profiles = {
-        name: task_budget_profile(name, config) for name in resolved_profiles
-    }
+    breaker = CircuitBreaker()
+    served_models: set[str] = set()
+    budget_profiles = {name: task_budget_profile(name, config) for name in resolved_profiles}
+
+    def accept(grade: dict[str, Any], item: RunPlan, *, fresh: bool) -> str | None:
+        """Take a grade record into the summary; a fresh run must match the experiment."""
+        meta = grade.get("stage1") or {}
+        outcome = meta.get("outcome") or "completed"
+        if fresh and outcome not in MARKED_UNGRADED:
+            mismatch = run_identity_mismatch(runs_root / item.run_id, experiment, item)
+            if mismatch is not None:
+                return mismatch
+        grades.append(grade)
+        rows.append(compact_row(grade))
+        served_models.update(meta.get("response_models") or [])
+        if outcome == "infra_failed":
+            infra_runs.append(
+                {
+                    "run_id": item.run_id,
+                    "case_key": item.case_key,
+                    "case_id": item.case_id,
+                    "profile": item.profile,
+                    "rep": item.rep,
+                    "infra_kind": meta.get("infra_kind"),
+                    "http_status": meta.get("http_status"),
+                    "error": meta.get("error"),
+                    "attempts": meta.get("attempts"),
+                }
+            )
+        return None
 
     for index, item in enumerate(plan, start=1):
         run_dir = runs_root / item.run_id
         state = run_state(run_dir)
-        if state == "complete":
-            grade = json.loads((run_dir / "grade.json").read_text())
-            grades.append(grade)
-            rows.append(compact_row(grade))
-            checks[item.run_id] = check_run_artifacts(run_dir, item.profile)
-            resumed += 1
-            log(f"[{index}/{len(plan)}] {item.run_id} resumed ({grade.get('report_status')})")
-            continue
+        if state in ("complete", *MARKED_UNGRADED):
+            mismatch = run_identity_mismatch(run_dir, experiment, item)
+            if mismatch is not None:
+                raise ValueError(f"refusing to resume: run {item.run_id} {mismatch}")
+            if state == "infra_failed" and retry_infra:
+                # Explicit override: the marked record is kept, the run starts over.
+                superseded = (
+                    out_dir
+                    / "superseded"
+                    / f"{item.run_id}-{datetime.now(UTC).strftime('%Y%m%dT%H%M%S%fZ')}"
+                )
+                superseded.parent.mkdir(parents=True, exist_ok=True)
+                run_dir.replace(superseded)
+                log(
+                    f"[{index}/{len(plan)}] {item.run_id} was marked INFRA; re-running (old record in {superseded.name})"
+                )
+            else:
+                grade = _read_json(run_dir / "grade.json") or {}
+                accept(grade, item, fresh=False)
+                if state == "complete":
+                    checks[item.run_id] = check_run_artifacts(run_dir, item.profile)
+                resumed += 1
+                log(f"[{index}/{len(plan)}] {item.run_id} resumed ({state})")
+                continue
         if state == "needs_attention":
             attention.append(item.run_id)
             capture(run_dir, item)
-            log(f"[{index}/{len(plan)}] {item.run_id} needs attention: report.json exists but run is incomplete")
+            log(
+                f"[{index}/{len(plan)}] {item.run_id} needs attention: report.json exists but run is incomplete"
+            )
             continue
 
         outcome = await execute_run(
@@ -827,6 +1385,7 @@ async def run_stage1(
         infra_failed_attempts += sum(
             1 for entry in outcome.attempts if entry.get("kind") == "llm_error"
         )
+
         if outcome.grade is None:
             errors.append(
                 {
@@ -839,33 +1398,74 @@ async def run_stage1(
                     "attempts": len(outcome.attempts),
                 }
             )
-            run_dir.mkdir(parents=True, exist_ok=True)
-            (run_dir / "error.json").write_text(
-                json.dumps(
-                    {"run_id": item.run_id, "error": outcome.error, "attempts": outcome.attempts},
-                    indent=2,
-                    ensure_ascii=False,
+            if outcome.state in ("harness_error", "grade_error", "fatal"):
+                run_dir.mkdir(parents=True, exist_ok=True)
+                (run_dir / "error.json").write_text(
+                    json.dumps(
+                        {
+                            "run_id": item.run_id,
+                            "error": outcome.error,
+                            "attempts": outcome.attempts,
+                        },
+                        indent=2,
+                        ensure_ascii=False,
+                    )
                 )
+                capture(run_dir, item)
+            log(
+                f"[{index}/{len(plan)}] {item.run_id} {outcome.state.upper()} after {len(outcome.attempts)} attempt(s): {outcome.error}"
             )
-            capture(run_dir, item)
-            log(f"[{index}/{len(plan)}] {item.run_id} ERROR after {len(outcome.attempts)} attempt(s): {outcome.error}")
-            continue
+        else:
+            mismatch = accept(outcome.grade, item, fresh=True)
+            if mismatch is not None:
+                outcome.state = "config_mismatch"
+                outcome.error = mismatch
+                errors.append(
+                    {
+                        "run_id": item.run_id,
+                        "case_key": item.case_key,
+                        "profile": item.profile,
+                        "rep": item.rep,
+                        "kind": "config_mismatch",
+                        "error": mismatch,
+                        "attempts": len(outcome.attempts),
+                    }
+                )
+            elif outcome.state == "graded":
+                checks[item.run_id] = check_run_artifacts(run_dir, item.profile)
+            if outcome.state in ("graded", "model_protocol_error"):
+                capture(run_dir, item)
+            meta = outcome.grade["stage1"]
+            cost = meta["cost"] or {}
+            log(
+                f"[{index}/{len(plan)}] {item.run_id} {meta['outcome']} "
+                f"{outcome.grade.get('report_status')} {meta.get('reported_root_cause')} "
+                f"success={outcome.grade['domain']['task_success']} "
+                f"closure={outcome.grade['domain_v2']['required_evidence_closure']} "
+                f"efficiency={outcome.grade['runtime_v2']['evidence_efficiency']} "
+                f"{cost.get('e2e_latency_ms')}ms tokens={cost.get('tokens_per_task')} "
+                f"tools={cost.get('tool_calls_per_task')} attempt={meta['attempts']}"
+            )
 
-        grade = outcome.grade
-        grades.append(grade)
-        rows.append(compact_row(grade))
-        checks[item.run_id] = check_run_artifacts(run_dir, item.profile)
-        capture(run_dir, item)
-        meta = grade["stage1"]
-        cost = meta["cost"]
-        log(
-            f"[{index}/{len(plan)}] {item.run_id} {grade.get('report_status')} "
-            f"{meta['reported_root_cause']} success={grade['domain']['task_success']} "
-            f"closure={grade['domain_v2']['required_evidence_closure']} "
-            f"efficiency={grade['runtime_v2']['evidence_efficiency']} "
-            f"{cost['e2e_latency_ms']}ms tokens={cost['tokens_per_task']} "
-            f"tools={cost['tool_calls_per_task']} attempt={meta['attempts']}"
+        reason = (
+            "run does not match the experiment"
+            if outcome.state == "config_mismatch"
+            else breaker.note(outcome.state)
         )
+        if reason is not None:
+            not_started = len(plan) - index
+            abort = {
+                "reason": reason,
+                "state": outcome.state,
+                "error": outcome.error,
+                "run_id": item.run_id,
+                "pending": not_started,
+                "limits": dict(breaker.limits),
+            }
+            log(
+                f"[{index}/{len(plan)}] ABORT: {reason} at {item.run_id}; {not_started} run(s) not started"
+            )
+            break
 
     finished_at = _now()
     wall_clock = round(time.perf_counter() - started, 1)
@@ -877,18 +1477,34 @@ async def run_stage1(
         experiments=experiments_from_config(stage_config),
         expected_runs_per_profile=expected_complete,
     )
+    protocol_errors = sum(1 for row in rows if row["outcome"] == "model_protocol_error")
+    with_result = len(grades) - len(infra_runs) - protocol_errors
     run_counts = {
         "expected": len(plan),
-        "complete": len(grades),
+        "complete": with_result,
+        "infra_marked": len(infra_runs),
+        "model_protocol_errors": protocol_errors,
+        "budget_timeouts": sum(1 for row in rows if row["outcome"] == "budget_timeout"),
         "errors": len(errors),
         "needs_attention": len(attention),
-        "pending": len(plan) - len(grades) - len(errors) - len(attention),
+        "pending": len(plan)
+        - with_result
+        - len(infra_runs)
+        - protocol_errors
+        - len(errors)
+        - len(attention),
         "resumed": resumed,
         "runs_with_retries": sum(
             1 for grade in grades if int((grade.get("stage1") or {}).get("attempts") or 1) > 1
         ),
         "infra_failed_attempts": infra_failed_attempts,
     }
+    settled = (
+        run_counts["pending"] == 0
+        and run_counts["errors"] == 0
+        and run_counts["needs_attention"] == 0
+    )
+    status = "aborted" if abort else ("complete" if settled else "incomplete")
     summary = {
         "experiment": {
             "experiment_id": EXPERIMENT_ID,
@@ -902,6 +1518,7 @@ async def run_stage1(
             "out_dir": str(out_dir.resolve()),
             "repeats": resolved_reps,
             "profiles": resolved_profiles,
+            "profile_order": experiment["profile_order"],
             "experiment_membership": membership,
             "budget_profiles": budget_profiles,
             "overrides": overrides,
@@ -912,9 +1529,14 @@ async def run_stage1(
             "finished_at": finished_at,
             "this_invocation_seconds": wall_clock,
         },
+        "abort": abort,
         "errors": errors,
+        "infra_runs": infra_runs,
         "needs_attention": attention,
+        "badcases": badcases,
+        "badcase_root": str(badcase_root) if badcase_root is not None else None,
         "badcase_errors": badcase_errors,
+        "retry_cost": retry_cost(attempts_log),
         "checks": {
             "runs_checked": len(run_checks),
             "all_profile_flags_match": all(c["profile_flags_match_expected"] for c in run_checks),
@@ -929,6 +1551,8 @@ async def run_stage1(
             )
             == 1,
             "budget_profiles": budget_profiles,
+            "served_models": sorted(served_models),
+            "single_served_model": len(served_models) <= 1,
         },
         "aggregate": aggregate,
         "rows": rows,
@@ -942,6 +1566,7 @@ async def run_stage1(
             "finished_at": finished_at,
             "git_commit": git_commit,
             "run_counts": run_counts,
+            "aborted": bool(abort),
         }
     )
     manifest_path.write_text(
@@ -950,15 +1575,19 @@ async def run_stage1(
                 **experiment,
                 # A resumed experiment keeps the start of its first invocation.
                 "started_at": (previous or {}).get("started_at") or experiment["started_at"],
-                "status": "complete" if run_counts["complete"] == len(plan) else "incomplete",
+                "status": status,
                 "finished_at": finished_at,
                 "run_counts": run_counts,
+                "abort": abort,
                 "invocations": invocations,
             },
             indent=2,
             ensure_ascii=False,
         )
     )
+    if export_committable_to is not None:
+        copied = export_committable(out_dir, export_committable_to)
+        log(f"exported {len(copied)} committable file(s) to {export_committable_to}")
     return summary
 
 
@@ -975,18 +1604,42 @@ def main() -> None:
     parser.add_argument("--stage-config", default=str(DEFAULT_STAGE_CONFIG))
     parser.add_argument("--out", default=str(DEFAULT_OUT))
     parser.add_argument("--model-id", default=os.getenv("SVCPATH_MODEL_ID", ""))
-    parser.add_argument("--base-url", default=os.getenv("SVCPATH_BASE_URL", "https://api.openai.com/v1"))
+    parser.add_argument(
+        "--base-url", default=os.getenv("SVCPATH_BASE_URL", "https://api.openai.com/v1")
+    )
     parser.add_argument("--api-key", default=os.getenv("SVCPATH_API_KEY", ""))
-    parser.add_argument("--case", action="append", help="restrict to case key(s); recorded as an override")
-    parser.add_argument("--profile", action="append", help="restrict to profile(s); recorded as an override")
+    parser.add_argument(
+        "--case", action="append", help="restrict to case key(s); recorded as an override"
+    )
+    parser.add_argument(
+        "--profile", action="append", help="restrict to profile(s); recorded as an override"
+    )
     parser.add_argument("--reps", type=int, help="override reps; recorded as an override")
-    parser.add_argument("--badcase-root", default=str(DEFAULT_BADCASE_ROOT))
+    parser.add_argument(
+        "--badcase-root",
+        default=None,
+        help="where badcases are staged; default <out>/badcases_incoming; pass an empty string to disable",
+    )
     parser.add_argument(
         "--plan-only",
         action="store_true",
         help="preflight: verify local data and print the run plan without calling the model",
     )
+    parser.add_argument(
+        "--allow-dirty",
+        action="store_true",
+        help="run even with uncommitted changes (not for recorded experiments)",
+    )
+    parser.add_argument(
+        "--retry-infra", action="store_true", help="re-run runs a previous invocation marked INFRA"
+    )
+    parser.add_argument(
+        "--export-committable",
+        default=None,
+        help="copy summary/manifest/grades/attempts to this directory",
+    )
     args = parser.parse_args()
+    badcase_root = False if args.badcase_root == "" else args.badcase_root
 
     summary = asyncio.run(
         run_stage1(
@@ -1000,8 +1653,11 @@ def main() -> None:
             case_keys=args.case,
             reps=args.reps,
             profiles=args.profile,
-            badcase_root=args.badcase_root,
+            badcase_root=badcase_root,
             plan_only=args.plan_only,
+            allow_dirty=args.allow_dirty,
+            retry_infra=args.retry_infra,
+            export_committable_to=args.export_committable,
             log=lambda message: print(message, flush=True),
         )
     )
@@ -1009,11 +1665,18 @@ def main() -> None:
         counts = summary["run_counts"]
         print(
             json.dumps(
-                {"runs": counts, "checks": summary["checks"], "out": args.out},
+                {
+                    "runs": counts,
+                    "abort": summary["abort"],
+                    "checks": summary["checks"],
+                    "out": args.out,
+                },
                 indent=2,
                 ensure_ascii=False,
             )
         )
+        if summary["abort"]:
+            raise SystemExit(2)
 
 
 if __name__ == "__main__":

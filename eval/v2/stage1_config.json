@@ -3,6 +3,10 @@
   "unique_runs": 72,
   "cases": 8,
   "reps": 3,
+  "budget": {
+    "wall_clock_seconds": 180,
+    "note": "task-scoped wall clock per run; raised from 90 before Stage 1 (the frozen v1.4 pipeline keeps 90)"
+  },
   "configs": {
     "vanilla": {
       "runs": 24,
@@ -53,7 +57,7 @@
   ],
   "secondary_metrics": [
     "task_success",
-    "joint_rca_correct",
+    "root_cause_correct",
     "unsupported_claim_rate",
     "forbidden_conclusion",
     "tokens_per_task",

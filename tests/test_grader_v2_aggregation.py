@@ -507,9 +507,24 @@ def test_summary_md_names_infra_runs_and_shows_the_sensitivity_gate():
         "e2e_latency_ms": 9000,
         "attempts": 3,
     }
+    # A wall-clock stop made of normal-speed calls is a scored BUDGET failure.
+    summary["rows"] = [
+        {
+            "run_id": "full_multi-h1-r2",
+            "case_key": "H1",
+            "profile": "full_multi",
+            "task_success": 0,
+            "outcome": "budget_timeout",
+            "agent_errors": ["WALL_CLOCK_EXHAUSTED"],
+        }
+    ]
+    summary["run_counts"]["budget_timeouts"] = 1
     text = render_stage1_md(summary)
 
-    assert "71/72 with a model result, 1 marked INFRA" in text
+    assert (
+        "71/72 with a model result, 1 marked INFRA, 0 errors, 1 wall-clock stops, 0 not run" in text
+    )
+    assert "| full_multi-h1-r2 | H1 | full_multi | WALL_CLOCK_EXHAUSTED |" in text
     assert "## Sensitivity: INFRA runs counted as failures" in text
     assert "full_multi-h1-r1" in text
     assert "**Verdict in this view: TRIGGERED**" in text  # one failure still clears 0.95

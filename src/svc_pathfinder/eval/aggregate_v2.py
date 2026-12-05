@@ -595,6 +595,7 @@ def render_stage1_md(summary: dict[str, Any]) -> str:
         (
             f"- Runs: {counts.get('complete', 0)}/{counts.get('expected', 0)} with a model result, "
             f"{counts.get('infra_marked', 0)} marked INFRA, {counts.get('errors', 0)} errors, "
+            f"{counts.get('budget_timeouts', 0)} wall-clock stops, "
             f"{counts.get('pending', 0)} not run, {counts.get('resumed', 0)} resumed, "
             f"{counts.get('runs_with_retries', 0)} runs after an infra retry "
             f"({counts.get('infra_failed_attempts', 0)} attempts discarded)"
@@ -745,6 +746,11 @@ def render_stage1_md(summary: dict[str, Any]) -> str:
             f"{row.get('failure_class_v2') or '—'}; {', '.join(row.get('agent_errors') or []) or '—'}; "
             f"outcome {row.get('outcome', 'completed')}"
         ),
+    )
+    lines += _run_lines(
+        "wall-clock stops at normal call speed (BUDGET, scored)",
+        [row for row in rows if row.get("outcome") == "budget_timeout"],
+        lambda row: ", ".join(row.get("agent_errors") or []) or "—",
     )
     lines += _run_lines(
         "marked INFRA (no model result)",
