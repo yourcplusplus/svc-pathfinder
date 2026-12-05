@@ -1,34 +1,31 @@
-# Badcase Registry (minimal)
+# Badcase Registry（最小实现）
 
-**English** | [中文](README_ZH.md)
+这是评测工程，不是 Agent Runtime 模块。只用 JSONL + 文件；不依赖数据库、服务、面板或 Langfuse。
 
-Evaluation Engineering, not an Agent Runtime module. JSONL + files only; no
-database, service, dashboard, or Langfuse dependency.
-
-## Layout
+## 目录结构
 
 ```text
 eval/badcases/
-├── index.jsonl          # one row per badcase
-├── incoming/            # raw capture records (one per capture)
+├── index.jsonl          # 每个 badcase 一行
+├── incoming/            # 原始捕获记录（每次捕获一条）
 └── curated/BC-001/
-    ├── case.json        # full record
-    └── README.md        # optional human review
+    ├── case.json        # 完整记录
+    └── README.md        # 可选的人工复核说明
 ```
 
-## Lifecycle
+## 生命周期
 
 ```text
 CAPTURED -> TRIAGED -> REPRODUCED -> FIXED -> REGRESSION_VERIFIED
 ```
 
-Invariants enforced by `scripts/badcase.py verify`:
+`scripts/badcase.py verify` 强制的不变量：
 
-- `FIXED` requires an existing `fix_commit`;
-- `REGRESSION_VERIFIED` requires an existing executable test node;
-- `REGRESSION_VERIFIED` requires a valid `promoted_target`;
-- every index row has `curated/<id>/case.json`;
-- status and category are from the allowed sets.
+- `FIXED` 必须有一个已存在的 `fix_commit`；
+- `REGRESSION_VERIFIED` 必须有一个可执行的测试节点；
+- `REGRESSION_VERIFIED` 必须有合法的 `promoted_target`；
+- 每条 index 记录都要有 `curated/<id>/case.json`；
+- status 与 category 必须在允许的集合内。
 
 ## Signature
 
@@ -37,20 +34,20 @@ case_id + profile + failure_stage + failure_class
         + normalized(error_code) + normalized(top_tool_status)
 ```
 
-Same signature: `occurrence_count += 1`, append `source_run_refs`, no new Badcase.
+签名相同：`occurrence_count += 1`，追加 `source_run_refs`，不新建 Badcase。
 
-## Expected failures are not captured
+## 预期内的失败不会被捕获
 
-- task success;
-- report status in the case's `acceptable_status` and root cause correct/`UNKNOWN`;
-- expected `INSUFFICIENT_EVIDENCE` / `no_fault` / recovered `tool_failure`;
-- missing `grade.json`/`report.json` **is** captured as `runner_crash`.
+- 任务成功；
+- 报告状态在该 case 的 `acceptable_status` 内且根因正确/`UNKNOWN`；
+- 预期内的 `INSUFFICIENT_EVIDENCE` / `no_fault` / 已恢复的 `tool_failure`；
+- 缺少 `grade.json`/`report.json` **会**被捕获为 `runner_crash`。
 
-## Data policy
+## 数据政策
 
-- Store references and redacted summaries only.
-- Never store API keys, auth headers, or raw Cloud-OpsBench snapshots.
-- `redact_text()` removes `sk-*`, `api_key=...`, `Authorization: Bearer ...`.
+- 只存引用和脱敏后的摘要。
+- 绝不存 API key、认证头或原始 Cloud-OpsBench 快照。
+- `redact_text()` 会移除 `sk-*`、`api_key=...`、`Authorization: Bearer ...`。
 
 ## CLI
 
@@ -64,16 +61,11 @@ python scripts/badcase.py verify
 python scripts/badcase.py list
 ```
 
-## Seeded from v1.0–v1.3
+## 种子记录（v1.0–v1.3）
 
-BC-001–BC-008 are historical fixes. See `docs/BADCASE_REPORT.md` for which ones
-have real regression protection and which are only `FIXED` (contract test only).
+BC-001–BC-008 是历史修复。哪些有真正的回归保护、哪些只是 `FIXED`（仅契约测试），见 `docs/BADCASE_REPORT.md`。
 
-BC-009 is the DNS tool defect Stage 1 surfaced (2026-12-05): `net_assess_dns`
-only read resolution log markers when an override and a failed TCP probe were
-both present and read unknown TCP results as "no DNS fault"; the adapter did
-not map a pod name to its workload and parsed "Connection Succeeded" as
-unknown. Fixed in `fd64c59`, regression test
-`tests/test_tools_network.py::test_assess_dns_reads_resolution_markers_without_an_override`,
-status `REGRESSION_VERIFIED`. The 27 DNS runs after the fix diagnose 27/27
-(`eval/replay/dns27-v2.2-fix/`).
+BC-009 是 Stage 1 抓到的 DNS 工具缺陷（2026-12-05）：`net_assess_dns` 只在有 DNS override 且 TCP 失败时才读解析失败日志，
+把 `unknown`/`NO_DATA` 的 TCP 结果当成“无 DNS 故障”；适配器不把 pod 名解析到 workload，且把 `Connection Succeeded`
+解析成未知。修复提交 `fd64c59`，回归测试 `tests/test_tools_network.py::test_assess_dns_reads_resolution_markers_without_an_override`，
+状态 `REGRESSION_VERIFIED`；修复后的 27 个 DNS run 全部诊断正确（`eval/replay/dns27-v2.2-fix/`）。

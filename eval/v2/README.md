@@ -1,49 +1,42 @@
-# V2-0 scan artifacts
+# V2-0 扫描产物
 
-**English** | [中文](README_ZH.md)
+来源：Cloud-OpsBench `a38ef39616e1d1dfaa497948eb140ce5d58223cc`（Service Routing 子集，91 个案例）。
 
-Source: Cloud-OpsBench `a38ef39616e1d1dfaa497948eb140ce5d58223cc`
-(Service Routing subset, 91 cases).
+输入**只在本地**：`refs/Cloud-OpsBench-labels/<system>/<case>/{metadata.json,milestone.json}`。
+原始 benchmark 数据不入库，也不再分发。
 
-Inputs are **local-only**: `refs/Cloud-OpsBench-labels/<system>/<case>/{metadata.json,milestone.json}`.
-Raw benchmark data is not committed and is not redistributed.
+jsDelivr 是主镜像（raw.githubusercontent 当时不可达；GitHub API 每小时 60 次的限额对 182 个文件太低）。
+有一个文件 `trainticket/37` 的 milestone 超过 jsDelivr 的 50 MB 包限制，由抓取脚本通过 GitHub contents API 单独获取。
 
-jsDelivr is the primary mirror (raw.githubusercontent was unreachable; the GitHub
-API limit of 60/h is too low for 182 files). One file, `trainticket/37`
-milestone, exceeds jsDelivr's 50 MB package limit and is fetched through the
-GitHub contents API by the fetch script.
-
-## Reproduce
+## 复现
 
 ```bash
-# 1. Fetch 91 metadata + process-label milestones (small files).
+# 1. 抓取 91 个 metadata 与 process-label milestone（小文件）。
 bash scripts/v2_fetch_labels.sh /home/haoliang26/projects/refs/Cloud-OpsBench-labels
 
-# 2. Run the deterministic scan.
+# 2. 跑确定性扫描。
 .venv/bin/python scripts/v2_scan.py \
   --labels-root /home/haoliang26/projects/refs/Cloud-OpsBench-labels \
   --out eval/v2 \
   --report docs/V2-0_SCAN_REPORT.md
 ```
 
-## Outputs
+## 产物
 
-| File | Meaning |
+| 文件 | 含义 |
 |---|---|
-| `case_scores.json` | per-case structural metrics + score |
-| `source_hashes.json` | sha256 of every metadata/milestone used |
-| `hard_set_candidates.json` | 8 coverage cases + 6 fixture specs + selection meta |
-| `fixture_specs.json` | fixture definitions only |
-| `tool_availability.json` | benchmark tool → our tool mapping |
-| `stage1_config.json` | 72-run Stage 1 configuration and Manifest rules |
-| `scan_summary.json` | aggregate stats + regression comparison |
+| `case_scores.json` | 每个案例的结构指标与分数 |
+| `source_hashes.json` | 用到的每个 metadata/milestone 的 sha256 |
+| `hard_set_candidates.json` | 8 个覆盖案例 + 6 个 fixture 规格 + 选择元数据 |
+| `fixture_specs.json` | 只有 fixture 定义 |
+| `tool_availability.json` | benchmark 工具 → 本项目工具的映射 |
+| `stage1_config.json` | 72-run Stage 1 配置与 Manifest 规则 |
+| `scan_summary.json` | 聚合统计 + 回归案例对比 |
 
-`docs/V2-0_SCAN_REPORT.md` is the human-readable report.
+`docs/V2-0_SCAN_REPORT.md` 是给人读的报告。
 
-## Key finding
+## 关键发现
 
-The 72 in-scope cases are structurally homogeneous: 3–4 milestones, 4–6 tools,
-score 16.0–19.3. The 6 regression cases are already at/above the median (5/6).
-There is **no structurally harder subset** in Cloud-OpsBench Service Routing;
-the 8 selected cases are a **Coverage Set**, and difficulty must come from
-adversarial fixtures/injections.
+72 个在范围内的案例在结构上同质：3–4 个 milestone、4–6 个工具、分数 16.0–19.3。
+6 个回归案例已经在中位数之上（5/6）。Cloud-OpsBench Service Routing 里**没有结构上更难的子集**；
+选出的 8 个案例是 **Coverage Set**，难度必须来自对抗性 fixture / 注入。
