@@ -1012,6 +1012,7 @@ python scripts/badcase.py verify
 - **Stage 1 已跑完（2026-12-05，commit `07864ec`）**：`eval/replay/stage1-v2.2/`，72/72 completed，0 INFRA，0 越权；
   门槛三条均未满足（诊断下限、team 下限、max-min 0.118），Verdict NOT triggered；E vs F 落在“diagnosis ≈ / team >”一格。
   解读、逐 case 与 exploratory 见 `docs/RESULTS.md`；
+- **BC-009 已修复并验证（2026-12-05）**：Stage 1 的 5 个 DNS 诊断失败源于工具缺陷（`net_assess_dns` 判定顺序、pod→workload、`Connection Succeeded` 解析），不是架构差异；修复后 27 个 DNS run 全部诊断正确、禁止结论 0（`eval/replay/dns27-v2.2-fix/`，受限运行）。Stage 1 的读数不受影响：E vs F 诊断仍为 ≈，team 覆盖仍为 F > E；
 - **下一步：由用户决定 B–F 消融是否推进**；Langfuse 不接。
 
 **最终叙事目标**：不是证明 Multi-Agent 一定赢，而是回答“在什么任务条件下，Memory、Handoff、Compaction、Verifier 和专业工具分别产生什么收益、付出什么成本”。

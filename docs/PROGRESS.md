@@ -51,6 +51,8 @@ $ .venv/bin/python -m pytest -q
 | 功效分析 | done | `scripts/stage1_power_analysis.py`（输入是 39 个本地 run 的比率）：按已有行为门槛触发率 0%，三个都近乎完美时约 69%；在约 92% 的诊断率下，两种架构完全相同时也有 41% 的实验读出 2 个 run 以上的诊断差距 |
 | 18 次 smoke（Grader 2.2） | done | `eval/replay/smoke-18-v2.2/`：18/18 completed，0 INFRA，模型字段齐全，`grade.json` 自足；不是 baseline |
 | **Stage 1 72 runs** | **done** | `eval/replay/stage1-v2.2/`：72/72 completed，0 INFRA，0 重试，0 越权，模型 `deepseek-flash`；门槛三条均未满足（`diagnosis_success` 0.917/0.875 < 0.95、`team_evidence_coverage` 0.882 < 0.95、max-min 0.118）；结果与解释：`docs/RESULTS.md` |
+| BC-009（DNS 工具缺陷） | done | `net_assess_dns` 判定顺序、pod→workload 解析、`Connection Succeeded` 解析；共享 registry `BC-009` = REGRESSION_VERIFIED（fix `fd64c59`）；`tests/test_tools_network.py` |
+| DNS 复跑（27 runs） | done | `eval/replay/dns27-v2.2-fix/`：H6–H8 × 3 rep × 3 Profile，修复后 27/27 诊断正确、禁止结论 0；受限运行，不是 Stage 1 重跑 |
 
 ## Runtime fixes applied after the first real runs
 

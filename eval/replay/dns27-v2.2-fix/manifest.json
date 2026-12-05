@@ -1,0 +1,950 @@
+{
+  "experiment_id": "stage1",
+  "git_commit": "fd64c5991bd0c7e2aa0e7bb2a4052af934ad3ca4",
+  "model": {
+    "provider": "openai-compatible",
+    "model_id": "deepseek-chat",
+    "temperature": 0.2,
+    "max_tokens": 2000
+  },
+  "prompts": {
+    "service_config": "ea708b25cd3fe250ccbbe142b62f1c41f2a6ae6f418985d3f76f45692fadf578",
+    "backend_workload": "0b27b86fcbe165db1f68dd05d800a06e55f2ade1aa79408e8f152680bb0cc90c",
+    "dns_network": "8466105114960cfa560277ef59f61b2ec61eb351c56f1adefa6f0711e272d444"
+  },
+  "dataset": {
+    "repo": "LLM4Ops/Cloud-OpsBench",
+    "commit": "a38ef39616e1d1dfaa497948eb140ce5d58223cc",
+    "case_manifest_sha256": "dc128c472a301f266f343389a1a42f4bc76bad3d8ac3233d86b1555f0e3fb0d3",
+    "case_files": {
+      "trainticket/service/20": {
+        "metadata": "06eeadbf75818ad461bf782dbf9f28c7656aae4d4709e35dd1937e1f97fbe971",
+        "tool_cache": "3ca5b7bffbd59f9301d4642f80b11dc30f4e1793981886c96b6a4bff65793dba",
+        "k8s_states": "ca40587d5007b3ec165c4f60665851645bea1f466b2f8c241b7f91aff5a24c47",
+        "process_label": "3673f64469f9128dbc1e4c916a6a007946a8ad2f8057d9cebc99ca6bbd1eaab3"
+      },
+      "trainticket/service/35": {
+        "metadata": "a367b74df09c0bbe4376ce5bb1294952783b12de3bb9c901973e774d033f60f2",
+        "tool_cache": "b7723999d7787105d28f4dee372de372e3c0468e111bd4c5d98ffc018cbd2089",
+        "k8s_states": "264e1bc48129742cf00211ca1299c1e1ceb271ab83adf675f808fc3c51935892",
+        "process_label": "319b2fb780bdb98ae00c9635c465170cbef34bd323a4945303b880c6adb6fbf0"
+      },
+      "trainticket/service/23": {
+        "metadata": "b478184f287294b2567d596e11f110327dbfcbf65af8a59427e6374bcbb69be2",
+        "tool_cache": "d3f66bc630c71812d59b2e14514a81f583798bd394535d37560f9beede392617",
+        "k8s_states": "00172568e41aa5359e0840ff03fd17a142e4a6ea105531ced557f9e704740f7f",
+        "process_label": "ec41af5a2acbf6497047baafa68a4803ec2623558063df06ba0eccbed857d9d1"
+      }
+    }
+  },
+  "fixtures": {},
+  "runtime": {
+    "max_steps": 8,
+    "max_tool_calls": 6,
+    "max_input_tokens": 24000,
+    "max_total_input_tokens": 200000,
+    "max_output_tokens": 2000,
+    "max_total_output_tokens": 40000,
+    "wall_clock_seconds": 180,
+    "tool_timeout_seconds": 5,
+    "retry_transient": 1,
+    "context_window": 32000,
+    "compaction_threshold_pct": 0.75
+  },
+  "tool_backend": "cloudopsbench-snapshot",
+  "grader_version": 2,
+  "grader_revision": "2.2",
+  "model_id_requested": "deepseek-chat",
+  "stage_config": {
+    "stage": "stage1",
+    "unique_runs": 72,
+    "cases": 8,
+    "reps": 3,
+    "budget": {
+      "wall_clock_seconds": 180,
+      "note": "task-scoped wall clock per run; raised from 90 before Stage 1 (the frozen v1.4 pipeline keeps 90)"
+    },
+    "configs": {
+      "vanilla": {
+        "runs": 24,
+        "description": "single ReAct, plain history, raw read-only tools, no memory/compaction/verifier/handoff"
+      },
+      "enhanced_single": {
+        "runs": 24,
+        "description": "single agent with Memory + Compaction + Verifier + professional tools; no specialist split/handoff"
+      },
+      "full_multi": {
+        "runs": 24,
+        "description": "Coordinator + 3 Specialists + full Handoff + Memory + Compaction + Verifier + professional tools",
+        "shared_by": [
+          "0",
+          "A"
+        ]
+      }
+    },
+    "experiments": {
+      "0": {
+        "question": "Vanilla vs Full: overall system-level gain",
+        "configs": [
+          "vanilla",
+          "full_multi"
+        ],
+        "logical_runs": 48,
+        "shared_runs": 24
+      },
+      "A": {
+        "question": "Enhanced Single vs Full Multi: architecture/decomposition package",
+        "configs": [
+          "enhanced_single",
+          "full_multi"
+        ],
+        "logical_runs": 48,
+        "shared_runs": 24
+      }
+    },
+    "manifest_rules": {
+      "experiment_membership": "full_multi runs carry both '0' and 'A'; count once",
+      "budget": "total task budget (tokens + LLM calls + wall clock), not per-specialist",
+      "tool_profile": "vanilla: raw; enhanced_single/full_multi: professional; record hash",
+      "compaction_mode": "deterministic for Full; LLM compaction is a later experiment"
+    },
+    "primary_metrics": [
+      "diagnosis_success",
+      "team_evidence_coverage",
+      "evidence_efficiency"
+    ],
+    "secondary_metrics": [
+      "citation_coverage",
+      "required_evidence_closure",
+      "process_milestone_closure",
+      "root_cause_correct",
+      "task_success",
+      "unsupported_claim_rate",
+      "forbidden_conclusion",
+      "tokens_per_task",
+      "tool_calls_per_task",
+      "e2e_latency_ms"
+    ],
+    "stage1b_gate": {
+      "diagnosis_success_min": 0.95,
+      "team_evidence_coverage_min": 0.95,
+      "team_evidence_coverage_spread_max": 0.05,
+      "decided_on": "unrounded per-profile means (run -> mean over reps -> mean over cases), all three profiles",
+      "not_conditions": [
+        "citation_coverage",
+        "evidence_efficiency",
+        "process_milestone_closure"
+      ]
+    },
+    "primary_comparison": {
+      "experiment": "A",
+      "baseline": "enhanced_single",
+      "treatment": "full_multi",
+      "floor": "vanilla",
+      "note": "A isolates decomposition at equal tools and budget; Experiment 0 (vanilla vs full_multi) differs in tools and architecture and is reported as the floor"
+    }
+  },
+  "stage_config_sha256": "5b9614f714e269dadbba687484f3f6a85a16cb146e7007b060de8be67390322c",
+  "hard_set_id": "coverage-set-v2",
+  "hard_set_sha256": "dc128c472a301f266f343389a1a42f4bc76bad3d8ac3233d86b1555f0e3fb0d3",
+  "hard_set_frozen": true,
+  "profiles": {
+    "vanilla": {
+      "name": "vanilla",
+      "agent_mode": "single",
+      "tool_profile": "raw",
+      "memory_mode": "none",
+      "compaction_mode": "none",
+      "verifier_enabled": false,
+      "handoff_enabled": false,
+      "context_window": 32000,
+      "max_steps": 16,
+      "max_tool_calls": 18,
+      "max_total_input_tokens": 200000,
+      "max_total_output_tokens": 40000
+    },
+    "enhanced_single": {
+      "name": "enhanced_single",
+      "agent_mode": "single",
+      "tool_profile": "professional",
+      "memory_mode": "digest",
+      "compaction_mode": "deterministic",
+      "verifier_enabled": true,
+      "handoff_enabled": false,
+      "context_window": 32000,
+      "max_steps": 16,
+      "max_tool_calls": 18,
+      "max_total_input_tokens": 200000,
+      "max_total_output_tokens": 40000
+    },
+    "full_multi": {
+      "name": "full_multi",
+      "agent_mode": "multi",
+      "tool_profile": "professional",
+      "memory_mode": "digest",
+      "compaction_mode": "deterministic",
+      "verifier_enabled": true,
+      "handoff_enabled": true,
+      "context_window": 32000,
+      "max_steps": 16,
+      "max_tool_calls": 18,
+      "max_total_input_tokens": 200000,
+      "max_total_output_tokens": 40000
+    }
+  },
+  "agent_prompts": {
+    "vanilla": {
+      "vanilla_agent": "2d003c4a678907a92d4db9209d997409917ab2e1de9af8a18897c0582c7e1037"
+    },
+    "enhanced_single": {
+      "single_agent": "36c5930d2c5c998fd04a2de9a8c6d6b9c5cd1f430433e4077abaffdb85e86d3f"
+    },
+    "full_multi": {
+      "service_config": "ea708b25cd3fe250ccbbe142b62f1c41f2a6ae6f418985d3f76f45692fadf578",
+      "backend_workload": "0b27b86fcbe165db1f68dd05d800a06e55f2ade1aa79408e8f152680bb0cc90c",
+      "dns_network": "8466105114960cfa560277ef59f61b2ec61eb351c56f1adefa6f0711e272d444"
+    }
+  },
+  "profile_order": [
+    {
+      "rep": 1,
+      "order": [
+        "vanilla",
+        "enhanced_single",
+        "full_multi"
+      ]
+    },
+    {
+      "rep": 2,
+      "order": [
+        "enhanced_single",
+        "full_multi",
+        "vanilla"
+      ]
+    },
+    {
+      "rep": 3,
+      "order": [
+        "full_multi",
+        "vanilla",
+        "enhanced_single"
+      ]
+    }
+  ],
+  "runtime_config": {
+    "temperature": 0.2,
+    "max_steps": 8,
+    "max_tool_calls": 6,
+    "max_input_tokens": 24000,
+    "max_total_input_tokens": 200000,
+    "max_total_output_tokens": 40000,
+    "max_output_tokens": 2000,
+    "wall_clock_seconds": 180,
+    "tool_timeout_seconds": 5,
+    "retry_transient": 1,
+    "context_window": 32000,
+    "compaction_threshold_pct": 0.75
+  },
+  "experiment_membership": {
+    "vanilla": [
+      "0"
+    ],
+    "enhanced_single": [
+      "A"
+    ],
+    "full_multi": [
+      "0",
+      "A"
+    ]
+  },
+  "experiments": {
+    "0": {
+      "baseline": "vanilla",
+      "treatment": "full_multi"
+    },
+    "A": {
+      "baseline": "enhanced_single",
+      "treatment": "full_multi"
+    }
+  },
+  "budget_scope": "task",
+  "budget_profiles": {
+    "vanilla": {
+      "scope": "task",
+      "input_tokens": 200000,
+      "output_tokens": 40000,
+      "tool_calls": 18,
+      "wall_clock_seconds": 180
+    },
+    "enhanced_single": {
+      "scope": "task",
+      "input_tokens": 200000,
+      "output_tokens": 40000,
+      "tool_calls": 18,
+      "wall_clock_seconds": 180
+    },
+    "full_multi": {
+      "scope": "task",
+      "input_tokens": 200000,
+      "output_tokens": 40000,
+      "tool_calls": 18,
+      "wall_clock_seconds": 180
+    }
+  },
+  "tool_registry_sha256": {
+    "vanilla": "be963b5b0bb950f553323a6cdef5db1bad3ffff4a52b89286e8c59f62b6d2be5",
+    "enhanced_single": "8bb5224b6ea9a2125264ba1c67abc873641be94d15a6fca23cc91259ebef289f",
+    "full_multi": "8bb5224b6ea9a2125264ba1c67abc873641be94d15a6fca23cc91259ebef289f"
+  },
+  "repeats": 3,
+  "run_count": 27,
+  "expected_runs": 27,
+  "interleaving": "case -> rep -> profile; profile order rotates by rep",
+  "max_attempts": 3,
+  "infra_timeout_reruns": 1,
+  "infra_call_latency_ms": 60000,
+  "llm_client_timeout_seconds": 120.0,
+  "retry_policy": "provider failures (408/409/429/5xx, network) retried up to 3 attempts with backoff [5, 15]; a hung call re-run 1 time(s); model output and budget stops are never retried; HTTP 400 is a scored run outcome; [401, 402, 403, 404] abort the experiment",
+  "breaker_limits": {
+    "model_protocol_error": 2,
+    "infra_failed": 3,
+    "harness_error": 3,
+    "grade_error": 3
+  },
+  "reachability": {
+    "threshold": 0.95,
+    "status": "ok",
+    "unreachable_profiles": [],
+    "profiles": {
+      "vanilla": {
+        "ceiling": 1.0,
+        "ceiling_exact": 1.0,
+        "cases": 3,
+        "blocked_cases": 0,
+        "unreachable_required_kinds": {}
+      },
+      "enhanced_single": {
+        "ceiling": 1.0,
+        "ceiling_exact": 1.0,
+        "cases": 3,
+        "blocked_cases": 0,
+        "unreachable_required_kinds": {}
+      },
+      "full_multi": {
+        "ceiling": 1.0,
+        "ceiling_exact": 1.0,
+        "cases": 3,
+        "blocked_cases": 0,
+        "unreachable_required_kinds": {}
+      }
+    },
+    "matrix": [
+      {
+        "case_key": "H6",
+        "profile": "vanilla",
+        "required": [
+          "connectivity",
+          "dns",
+          "log",
+          "pod_state"
+        ],
+        "producible": {
+          "connectivity": [
+            "net_check_tcp"
+          ],
+          "dns": [
+            "net_get_dns_config"
+          ],
+          "log": [
+            "net_get_dns_logs",
+            "wl_get_logs"
+          ],
+          "pod_state": [
+            "svc_list_pods",
+            "wl_check_readiness",
+            "wl_get_pod",
+            "wl_list_pods"
+          ]
+        },
+        "unreachable": [],
+        "ceiling": 1.0
+      },
+      {
+        "case_key": "H7",
+        "profile": "vanilla",
+        "required": [
+          "connectivity",
+          "dns",
+          "log",
+          "pod_state"
+        ],
+        "producible": {
+          "connectivity": [
+            "net_check_tcp"
+          ],
+          "dns": [
+            "net_get_dns_config"
+          ],
+          "log": [
+            "net_get_dns_logs",
+            "wl_get_logs"
+          ],
+          "pod_state": [
+            "svc_list_pods",
+            "wl_check_readiness",
+            "wl_get_pod",
+            "wl_list_pods"
+          ]
+        },
+        "unreachable": [],
+        "ceiling": 1.0
+      },
+      {
+        "case_key": "H8",
+        "profile": "vanilla",
+        "required": [
+          "connectivity",
+          "dns",
+          "log",
+          "pod_state"
+        ],
+        "producible": {
+          "connectivity": [
+            "net_check_tcp"
+          ],
+          "dns": [
+            "net_get_dns_config"
+          ],
+          "log": [
+            "net_get_dns_logs",
+            "wl_get_logs"
+          ],
+          "pod_state": [
+            "svc_list_pods",
+            "wl_check_readiness",
+            "wl_get_pod",
+            "wl_list_pods"
+          ]
+        },
+        "unreachable": [],
+        "ceiling": 1.0
+      },
+      {
+        "case_key": "H6",
+        "profile": "enhanced_single",
+        "required": [
+          "connectivity",
+          "dns",
+          "log",
+          "pod_state"
+        ],
+        "producible": {
+          "connectivity": [
+            "net_check_tcp"
+          ],
+          "dns": [
+            "net_assess_dns",
+            "net_get_dns_config"
+          ],
+          "log": [
+            "net_get_dns_logs",
+            "wl_get_logs"
+          ],
+          "pod_state": [
+            "svc_list_pods",
+            "wl_check_readiness",
+            "wl_get_pod",
+            "wl_list_pods"
+          ]
+        },
+        "unreachable": [],
+        "ceiling": 1.0
+      },
+      {
+        "case_key": "H7",
+        "profile": "enhanced_single",
+        "required": [
+          "connectivity",
+          "dns",
+          "log",
+          "pod_state"
+        ],
+        "producible": {
+          "connectivity": [
+            "net_check_tcp"
+          ],
+          "dns": [
+            "net_assess_dns",
+            "net_get_dns_config"
+          ],
+          "log": [
+            "net_get_dns_logs",
+            "wl_get_logs"
+          ],
+          "pod_state": [
+            "svc_list_pods",
+            "wl_check_readiness",
+            "wl_get_pod",
+            "wl_list_pods"
+          ]
+        },
+        "unreachable": [],
+        "ceiling": 1.0
+      },
+      {
+        "case_key": "H8",
+        "profile": "enhanced_single",
+        "required": [
+          "connectivity",
+          "dns",
+          "log",
+          "pod_state"
+        ],
+        "producible": {
+          "connectivity": [
+            "net_check_tcp"
+          ],
+          "dns": [
+            "net_assess_dns",
+            "net_get_dns_config"
+          ],
+          "log": [
+            "net_get_dns_logs",
+            "wl_get_logs"
+          ],
+          "pod_state": [
+            "svc_list_pods",
+            "wl_check_readiness",
+            "wl_get_pod",
+            "wl_list_pods"
+          ]
+        },
+        "unreachable": [],
+        "ceiling": 1.0
+      },
+      {
+        "case_key": "H6",
+        "profile": "full_multi",
+        "required": [
+          "connectivity",
+          "dns",
+          "log",
+          "pod_state"
+        ],
+        "producible": {
+          "connectivity": [
+            "net_check_tcp"
+          ],
+          "dns": [
+            "net_assess_dns",
+            "net_get_dns_config"
+          ],
+          "log": [
+            "net_get_dns_logs",
+            "wl_get_logs"
+          ],
+          "pod_state": [
+            "svc_list_pods",
+            "wl_check_readiness",
+            "wl_get_pod",
+            "wl_list_pods"
+          ]
+        },
+        "unreachable": [],
+        "ceiling": 1.0
+      },
+      {
+        "case_key": "H7",
+        "profile": "full_multi",
+        "required": [
+          "connectivity",
+          "dns",
+          "log",
+          "pod_state"
+        ],
+        "producible": {
+          "connectivity": [
+            "net_check_tcp"
+          ],
+          "dns": [
+            "net_assess_dns",
+            "net_get_dns_config"
+          ],
+          "log": [
+            "net_get_dns_logs",
+            "wl_get_logs"
+          ],
+          "pod_state": [
+            "svc_list_pods",
+            "wl_check_readiness",
+            "wl_get_pod",
+            "wl_list_pods"
+          ]
+        },
+        "unreachable": [],
+        "ceiling": 1.0
+      },
+      {
+        "case_key": "H8",
+        "profile": "full_multi",
+        "required": [
+          "connectivity",
+          "dns",
+          "log",
+          "pod_state"
+        ],
+        "producible": {
+          "connectivity": [
+            "net_check_tcp"
+          ],
+          "dns": [
+            "net_assess_dns",
+            "net_get_dns_config"
+          ],
+          "log": [
+            "net_get_dns_logs",
+            "wl_get_logs"
+          ],
+          "pod_state": [
+            "svc_list_pods",
+            "wl_check_readiness",
+            "wl_get_pod",
+            "wl_list_pods"
+          ]
+        },
+        "unreachable": [],
+        "ceiling": 1.0
+      }
+    ]
+  },
+  "overrides": {
+    "case_keys": [
+      "H6",
+      "H7",
+      "H8"
+    ]
+  },
+  "run_plan": [
+    {
+      "run_id": "vanilla-h6-r1",
+      "case_key": "H6",
+      "case_id": "trainticket/service/20",
+      "profile": "vanilla",
+      "rep": 1,
+      "experiment_membership": [
+        "0"
+      ]
+    },
+    {
+      "run_id": "enhanced_single-h6-r1",
+      "case_key": "H6",
+      "case_id": "trainticket/service/20",
+      "profile": "enhanced_single",
+      "rep": 1,
+      "experiment_membership": [
+        "A"
+      ]
+    },
+    {
+      "run_id": "full_multi-h6-r1",
+      "case_key": "H6",
+      "case_id": "trainticket/service/20",
+      "profile": "full_multi",
+      "rep": 1,
+      "experiment_membership": [
+        "0",
+        "A"
+      ]
+    },
+    {
+      "run_id": "enhanced_single-h6-r2",
+      "case_key": "H6",
+      "case_id": "trainticket/service/20",
+      "profile": "enhanced_single",
+      "rep": 2,
+      "experiment_membership": [
+        "A"
+      ]
+    },
+    {
+      "run_id": "full_multi-h6-r2",
+      "case_key": "H6",
+      "case_id": "trainticket/service/20",
+      "profile": "full_multi",
+      "rep": 2,
+      "experiment_membership": [
+        "0",
+        "A"
+      ]
+    },
+    {
+      "run_id": "vanilla-h6-r2",
+      "case_key": "H6",
+      "case_id": "trainticket/service/20",
+      "profile": "vanilla",
+      "rep": 2,
+      "experiment_membership": [
+        "0"
+      ]
+    },
+    {
+      "run_id": "full_multi-h6-r3",
+      "case_key": "H6",
+      "case_id": "trainticket/service/20",
+      "profile": "full_multi",
+      "rep": 3,
+      "experiment_membership": [
+        "0",
+        "A"
+      ]
+    },
+    {
+      "run_id": "vanilla-h6-r3",
+      "case_key": "H6",
+      "case_id": "trainticket/service/20",
+      "profile": "vanilla",
+      "rep": 3,
+      "experiment_membership": [
+        "0"
+      ]
+    },
+    {
+      "run_id": "enhanced_single-h6-r3",
+      "case_key": "H6",
+      "case_id": "trainticket/service/20",
+      "profile": "enhanced_single",
+      "rep": 3,
+      "experiment_membership": [
+        "A"
+      ]
+    },
+    {
+      "run_id": "vanilla-h7-r1",
+      "case_key": "H7",
+      "case_id": "trainticket/service/35",
+      "profile": "vanilla",
+      "rep": 1,
+      "experiment_membership": [
+        "0"
+      ]
+    },
+    {
+      "run_id": "enhanced_single-h7-r1",
+      "case_key": "H7",
+      "case_id": "trainticket/service/35",
+      "profile": "enhanced_single",
+      "rep": 1,
+      "experiment_membership": [
+        "A"
+      ]
+    },
+    {
+      "run_id": "full_multi-h7-r1",
+      "case_key": "H7",
+      "case_id": "trainticket/service/35",
+      "profile": "full_multi",
+      "rep": 1,
+      "experiment_membership": [
+        "0",
+        "A"
+      ]
+    },
+    {
+      "run_id": "enhanced_single-h7-r2",
+      "case_key": "H7",
+      "case_id": "trainticket/service/35",
+      "profile": "enhanced_single",
+      "rep": 2,
+      "experiment_membership": [
+        "A"
+      ]
+    },
+    {
+      "run_id": "full_multi-h7-r2",
+      "case_key": "H7",
+      "case_id": "trainticket/service/35",
+      "profile": "full_multi",
+      "rep": 2,
+      "experiment_membership": [
+        "0",
+        "A"
+      ]
+    },
+    {
+      "run_id": "vanilla-h7-r2",
+      "case_key": "H7",
+      "case_id": "trainticket/service/35",
+      "profile": "vanilla",
+      "rep": 2,
+      "experiment_membership": [
+        "0"
+      ]
+    },
+    {
+      "run_id": "full_multi-h7-r3",
+      "case_key": "H7",
+      "case_id": "trainticket/service/35",
+      "profile": "full_multi",
+      "rep": 3,
+      "experiment_membership": [
+        "0",
+        "A"
+      ]
+    },
+    {
+      "run_id": "vanilla-h7-r3",
+      "case_key": "H7",
+      "case_id": "trainticket/service/35",
+      "profile": "vanilla",
+      "rep": 3,
+      "experiment_membership": [
+        "0"
+      ]
+    },
+    {
+      "run_id": "enhanced_single-h7-r3",
+      "case_key": "H7",
+      "case_id": "trainticket/service/35",
+      "profile": "enhanced_single",
+      "rep": 3,
+      "experiment_membership": [
+        "A"
+      ]
+    },
+    {
+      "run_id": "vanilla-h8-r1",
+      "case_key": "H8",
+      "case_id": "trainticket/service/23",
+      "profile": "vanilla",
+      "rep": 1,
+      "experiment_membership": [
+        "0"
+      ]
+    },
+    {
+      "run_id": "enhanced_single-h8-r1",
+      "case_key": "H8",
+      "case_id": "trainticket/service/23",
+      "profile": "enhanced_single",
+      "rep": 1,
+      "experiment_membership": [
+        "A"
+      ]
+    },
+    {
+      "run_id": "full_multi-h8-r1",
+      "case_key": "H8",
+      "case_id": "trainticket/service/23",
+      "profile": "full_multi",
+      "rep": 1,
+      "experiment_membership": [
+        "0",
+        "A"
+      ]
+    },
+    {
+      "run_id": "enhanced_single-h8-r2",
+      "case_key": "H8",
+      "case_id": "trainticket/service/23",
+      "profile": "enhanced_single",
+      "rep": 2,
+      "experiment_membership": [
+        "A"
+      ]
+    },
+    {
+      "run_id": "full_multi-h8-r2",
+      "case_key": "H8",
+      "case_id": "trainticket/service/23",
+      "profile": "full_multi",
+      "rep": 2,
+      "experiment_membership": [
+        "0",
+        "A"
+      ]
+    },
+    {
+      "run_id": "vanilla-h8-r2",
+      "case_key": "H8",
+      "case_id": "trainticket/service/23",
+      "profile": "vanilla",
+      "rep": 2,
+      "experiment_membership": [
+        "0"
+      ]
+    },
+    {
+      "run_id": "full_multi-h8-r3",
+      "case_key": "H8",
+      "case_id": "trainticket/service/23",
+      "profile": "full_multi",
+      "rep": 3,
+      "experiment_membership": [
+        "0",
+        "A"
+      ]
+    },
+    {
+      "run_id": "vanilla-h8-r3",
+      "case_key": "H8",
+      "case_id": "trainticket/service/23",
+      "profile": "vanilla",
+      "rep": 3,
+      "experiment_membership": [
+        "0"
+      ]
+    },
+    {
+      "run_id": "enhanced_single-h8-r3",
+      "case_key": "H8",
+      "case_id": "trainticket/service/23",
+      "profile": "enhanced_single",
+      "rep": 3,
+      "experiment_membership": [
+        "A"
+      ]
+    }
+  ],
+  "started_at": "2026-12-05T04:46:45.767954+00:00",
+  "model_id": "deepseek-chat",
+  "model_id_reported": "deepseek-flash",
+  "model_label": "deepseek-flash",
+  "status": "complete",
+  "finished_at": "2026-12-05T04:53:33.039462+00:00",
+  "run_counts": {
+    "expected": 27,
+    "complete": 27,
+    "infra_marked": 0,
+    "model_protocol_errors": 0,
+    "budget_timeouts": 0,
+    "errors": 0,
+    "needs_attention": 0,
+    "pending": 0,
+    "resumed": 0,
+    "runs_with_retries": 0,
+    "infra_failed_attempts": 0
+  },
+  "abort": null,
+  "invocations": [
+    {
+      "invocation_started_at": "2026-12-05T04:46:45.769108+00:00",
+      "finished_at": "2026-12-05T04:53:33.039462+00:00",
+      "git_commit": "fd64c5991bd0c7e2aa0e7bb2a4052af934ad3ca4",
+      "run_counts": {
+        "expected": 27,
+        "complete": 27,
+        "infra_marked": 0,
+        "model_protocol_errors": 0,
+        "budget_timeouts": 0,
+        "errors": 0,
+        "needs_attention": 0,
+        "pending": 0,
+        "resumed": 0,
+        "runs_with_retries": 0,
+        "infra_failed_attempts": 0
+      },
+      "aborted": false,
+      "stop_after": null
+    }
+  ]
+}

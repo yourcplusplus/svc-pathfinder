@@ -142,6 +142,7 @@ team_evidence_coverage max-min < 0.05
 | P1-4 完整 Full Runtime 验收 | 基础通过；正式验收待 Stage 1 |
 | Grader V2 | 已实现并校准到 2.2（`docs/GRADER_V2_DESIGN.md` §18–§19） |
 | Stage 1 72 runs | **完成**（2026-12-05） | `eval/replay/stage1-v2.2/`：72/72，0 INFRA，0 越权；门槛三条均未满足；E vs F：diagnosis 22 vs 21（≈），team 0.917 vs 1.000（>）；解读 `docs/RESULTS.md` |
+| BC-009（DNS 工具缺陷） | **REGRESSION_VERIFIED** | `net_assess_dns` 先读日志证据、缺 TCP 数据返回 UNAVAILABLE；pod→workload；`Succeeded` 解析；fix `fd64c59`；DNS 复跑 27/27（`eval/replay/dns27-v2.2-fix/`） |
 | 严格引用 + 文本交接 | Multi 的 closure 结构性受限：Specialist 引用不了别人的证据，没有 finding 的 Specialist 什么也不引用；smoke 如实测量，不改规则 |
 | Handoff 证据共享 / Verifier 反馈回路 / 基于证据的路由 | 第二批，未做（Experiment B 的 treatment） |
 | Compaction | 实测上下文最高约 5k token，低于 24k 阈值，公开案例上不触发；`context_retention` 恒 null |

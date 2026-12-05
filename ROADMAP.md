@@ -108,6 +108,15 @@ polish (P1/P2 below) is **not** complete; optional Phases 5–6 are not counted.
      (a forbidden conclusion) on the DNS cases, in both
      professional-tool profiles; Vanilla got all nine right.
      Results and limits: `docs/RESULTS.md`.
+   - **BC-009 fixed and verified (2026-12-05, commit `fd64c59`):** the five
+     DNS diagnosis failures were a tool defect, not an architecture
+     difference. `net_assess_dns` only read resolution log markers when an
+     override and a failed TCP probe were both present, read unknown TCP
+     results as "no DNS fault", and the adapter neither mapped a pod name
+     to its workload nor parsed "Connection Succeeded". After the fix the
+     27 DNS runs (H6-H8 x 3 reps x 3 profiles) diagnose 27/27 with no
+     forbidden conclusion (`eval/replay/dns27-v2.2-fix/`, a restricted
+     run). The Stage 1 reading is unchanged: diagnosis =, team coverage >.
 6. P2 runtime: explicit tool_call/decision/compaction trace events,
    Compaction Retention metric, LLM triage/plan, parallel specialist fan-out.
 7. Optional Phase 5 ReflectRAG, Phase 6 Kind.

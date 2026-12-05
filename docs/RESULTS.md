@@ -177,3 +177,30 @@ Vanilla 用 raw 工具反而 9/9 全对。这与跑之前的预期方向相反�
 - 没有因为门槛未触发而改指标、案例、门槛或 reps。
 - 没有把 badcase 写进共享 registry：5 条暂存在实验本地 `eval/results/stage1-v2.2/badcases_incoming/`，等人工 triage。
 - 没有 push。
+
+## 11. BC-009 修复后的 DNS 复跑（27 runs，2026-12-05）
+
+Stage 1 的 5 个诊断失败全部是 DNS 案例上的 `ENDPOINTS_NOT_READY`。追查后确认是**工具缺陷**，不是架构差异：
+`net_assess_dns` 只在“有 DNS override 且 TCP 失败”时才读解析失败日志；`unknown`/`NO_DATA` 的 TCP 结果被读成“无 DNS 故障”；
+适配器不把 pod 名解析到 workload（查不到 `dnsPolicy` 和错误日志）；`Connection Succeeded` 被解析成未知。
+BC-009 记录了这个问题，修复在 `fd64c59`。
+
+修复后在同样的 27 个 (case, rep, profile) 组合上复跑（3 个 DNS 案例 × 3 rep × 3 Profile，新目录
+`eval/replay/dns27-v2.2-fix/`）：
+
+| | vanilla | enhanced_single | full_multi |
+|---|---:|---:|---:|
+| 修复前 诊断正确 / 禁止结论 | 9/9 / 0 | 7/9 / 2 | 6/9 / 3 |
+| 修复后 诊断正确 / 禁止结论 | 9/9 / 0 | **9/9 / 0** | **9/9 / 0** |
+| 修复后 citation coverage | 0.861 | 0.833 | 0.972 |
+| 修复后 tokens / task | 36,632 | 60,095 | 54,780 |
+
+修复前失败的 5 个 run 全部翻正，18 次 `net_assess_dns` 调用全部返回 `DNS_MISCONFIGURED`。
+这是受限运行，不是 Stage 1 重跑，不能重算门槛；它只证明 Stage 1 的 DNS 失败来自工具而不是架构。
+
+残留问题（记录，不阻塞）：`full_multi-h6-r1` 的一个 Specialist 输出缺 `evidence_ids`（`MODEL_OUTPUT_INVALID`），
+该 run 仍产出正确诊断，属于 BC-002 那一类修复回合的后续工作。
+
+**对 Stage 1 结论的影响**：`diagnosis_success` 上 E vs F 的差距（22 vs 21）在修复后消失（27/27 对 27/27）；
+`team_evidence_coverage` 的结论不变（Full Multi 1.000，单 Agent 因漏采 `log` 低于它）。也就是说，Stage 1 里
+“两架构诊断持平”的读数在修复后仍然成立，只是失败不再被 DNS 工具缺陷放大。

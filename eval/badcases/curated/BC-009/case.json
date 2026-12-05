@@ -7,7 +7,7 @@
   "failure_class": "DOMAIN_FORBIDDEN_CONCLUSION",
   "error_code": null,
   "top_tool_status": "SUCCESS",
-  "status": "REPRODUCED",
+  "status": "REGRESSION_VERIFIED",
   "category": "evidence",
   "symptom": "On the DNS cases the professional-tool profiles concluded ENDPOINTS_NOT_READY (a forbidden conclusion) although an explicit dnsPolicy=None override and resolution failures in the logs were present",
   "root_cause": "net_assess_dns combined dnsPolicy, TCP and logs in the wrong order: it only read resolution log markers when a DNS override and a failed TCP probe were both present, and it read TCP results of unknown/NO_DATA as 'no DNS fault'. Two adapter defects fed it: a pod name was not resolved to its workload, so dnsPolicy and error logs came back empty; and 'Connection Succeeded' was parsed as an unknown TCP result.",
@@ -21,11 +21,18 @@
     "eval/results/stage1-v2.2/runs/full_multi-h8-r2"
   ],
   "occurrence_count": 5,
-  "fix_commit": null,
-  "regression_test": null,
-  "regression_kind": null,
-  "promoted_target": null,
-  "test_evidence": null,
+  "fix_commit": "fd64c59",
+  "regression_test": "tests/test_tools_network.py::test_assess_dns_reads_resolution_markers_without_an_override",
+  "regression_kind": "deterministic_contract",
+  "promoted_target": "development_regression",
+  "test_evidence": {
+    "commit": "fd64c59",
+    "test": "tests/test_tools_network.py::test_assess_dns_reads_resolution_markers_without_an_override",
+    "passed": true,
+    "command": ".venv/bin/python -m pytest -q -p no:cacheprovider tests/test_tools_network.py::test_assess_dns_reads_resolution_markers_without_an_override",
+    "output_sha256": "ca86f679b1502be07c1aabfb7ca7f7b4e73f18de6a44f3e6a8b8a15c58e958c3",
+    "recorded_at": "2026-12-05T04:53:47.934135+00:00"
+  },
   "review_notes": null,
   "created_at": "2026-12-05T04:46:34.989562+00:00",
   "last_seen": "2026-12-05T04:46:34.989574+00:00"

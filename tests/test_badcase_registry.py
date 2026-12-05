@@ -32,8 +32,12 @@ def _write_run(path: Path, *, success: int, status: str, root: str | None) -> No
 
 
 def test_seed_registry_verifies():
-    assert BadcaseRegistry(ROOT).verify() == []
-    assert len(BadcaseRegistry(ROOT).load()) == 8
+    registry = BadcaseRegistry(ROOT)
+    assert registry.verify() == []
+    # The eight seeds stay; later verified badcases may be added beside them.
+    assert {f"BC-00{index}" for index in range(1, 9)} <= {
+        row.badcase_id for row in registry.load()
+    }
 
 
 def test_capture_skips_success(tmp_path):
