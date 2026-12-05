@@ -240,8 +240,8 @@ tests/test_specialists.py::TestBackendWorkload
 
 | 工具 | 参数 | 返回 | 证据类型 |
 |---|---|---|---|
-| `net_dns_lookup` | `namespace, from_pod, host` | resolved IPs / NXDOMAIN / SERVFAIL / timeout | `dns` |
-| `net_get_dns_config` | `namespace, pod_or_deployment` | `dnsPolicy`、`dnsConfig.nameservers/searches/options` | `pod_state` |
+| `net_dns_lookup` | `namespace, from_pod, host` | resolved IPs / NXDOMAIN / SERVFAIL / timeout；快照后端没有 DNS 查询工具时返回 `UNAVAILABLE`（不生成证据） | `dns` |
+| `net_get_dns_config` | `namespace, pod_or_deployment` | `dnsPolicy`、`dnsConfig.nameservers/searches/options` | `dns`（2026-12-05 起；原 `pod_state`。它是 raw registry 里唯一的 DNS 证据来源，见 `EVALUATION_V2_DESIGN.md` §4.6） |
 | `net_get_dns_logs` | `namespace, query_name, since_seconds` | CoreDNS / 应用解析错误日志窗口 | `log` |
 | `net_assess_dns` | `namespace, workload, host, port` | 确定性组合 dnsConfig + TCP + 日志：`DNS_MISCONFIGURED / DNS_SUSPECT / DNS_UNLIKELY / NO_DNS_FAULT` | `dns` |
 | `net_check_tcp` | `namespace, from_pod, host, port` | connected / refused / timeout + latency | `connectivity` |

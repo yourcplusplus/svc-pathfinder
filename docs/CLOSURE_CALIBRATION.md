@@ -329,3 +329,46 @@ $ .venv/bin/python -m pytest -q
 - pods → `wl_get_pod`；
 - service_name → Pod 前缀匹配；
 - v1.4 回放断言：required 21/24、process 18/24、C5 single 修复后为 1、旧指标不变。
+
+---
+
+## 10. 附注：第二次校准（2026-12-05，Grader 2.1）
+
+本节记录 §9 之后发生的三处口径变化。完整的规则在 `docs/GRADER_V2_DESIGN.md` §18，运行侧在 `docs/EVALUATION_V2_DESIGN.md`。
+
+### 10.1 引用口径：required closure 只数 finding 引用的证据
+
+§9 的 required = 21/24 是在“报告自动引用已收集证据”的口径下得到的。现在报告只引用 finding 的 `evidence_ids`。
+v1.4 的 trace 没有 `cited_evidence_ids`，所以**不能**在新口径下重新回放出可比较的数字；v1.4 回放只用来验证
+`UNAVAILABLE` 排除（结果不变：required 21/24，`eval/replay/grader-v2.1/pilot-v1.4/`），**不是重新基线**。
+新口径下的第一批数字来自 dry run 与 18 次 smoke，正式数字来自 Stage 1。
+
+在已提交的 dry-run 产物（`eval/replay/dry-run-v2/`，pilot C5 × 3 Profiles）上按新 Grader 重算，只作量级参考：
+
+| run | 旧口径 closure / efficiency | 严格引用 closure / efficiency |
+|---|---|---|
+| enhanced_single | 1 / 0.647 | 0 / 0.529 |
+| full_multi | 1 / 0.750 | 0 / 0.375 |
+| vanilla | 0 / 0.579 | 0 / 0.474 |
+
+严格引用下 closure 为 0 的直接原因是 finding 没有引用 `dns` 证据；`full_multi` 里两位收集了证据的 Specialist 没有 finding。
+
+### 10.2 `UNAVAILABLE` 排除
+
+`net_dns_lookup` 在快照后端返回 `NO_TOOL`，v1.4 当时记为成功/NO_DATA 并生成了证据。现在它是 `UNAVAILABLE`，不生成证据；
+回放时由它派生的证据被排除。对 v1.4 的 24 个 run：closure 全部不变，efficiency 只在 c5 的 6 个 run 下降（0.05–0.12）。
+
+### 10.3 required kind 与工具能力：Vanilla 的 DNS 缺口
+
+排除占位证据后，`dns` kind 只能由专业工具 `net_assess_dns` 产出，raw registry 没有它。
+Coverage Set 的 3 个 DNS 案例都要求 `dns`，所以 Vanilla 的 required closure 上限是 5/8 = 0.625，低于 0.95 的门槛——
+主指标对 Vanilla 失效。处理（用户 2026-12-05 决定）：
+
+- `net_get_dns_config` 的 evidence kind 从 `pod_state` 改为 `dns`（dnsPolicy/dnsConfig 是 DNS 配置观测，工具在 raw registry 里）；
+- `pod_state` 由 `svc_list_pods` / `wl_check_readiness` / `wl_get_pod` / `wl_list_pods` 提供，DNS Agent 不需要自己取；
+- `net_dns_lookup` 的 `NO_TOOL` 保持 `UNAVAILABLE`，不恢复占位证据；不给 Vanilla 加专业工具；不降门槛、不换案例；
+- Runner 开跑前对每个 (case, profile) 做可达性检查，上限低于门槛即 `UNREACHABLE`、禁止开跑。
+
+冻结的 case manifest 没有改动（字节不变）。其中两段 description 与新口径不一致但不参与评分：
+hard set 的 `pod_state` 写作 “Pod dnsPolicy and dnsConfig”，pilot C5 的 `dns` 写作 “DNS lookup or explicit no-DNS-tool note”。
+

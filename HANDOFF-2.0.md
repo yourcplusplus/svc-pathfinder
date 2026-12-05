@@ -42,6 +42,8 @@ SvcPathfinder — Evidence-grounded Multi-Agent Runtime for Kubernetes Service C
 | P1 + B1 首版 | commit `d47e6cb` |
 | Badcase test evidence + reconcile + HANDOFF | commit `ce28852`（交接时 HEAD） |
 | 原始失败记录 | `eval/results/pilot-v1.0`–`v1.3` 保留，不删除 |
+| grader-v2 回放 | `eval/replay/grader-v2/pilot-v1.4/`（commit `937fe54`），不覆盖 |
+| 第一批测量修正 | 分支 `batch1-measurement`，合入 main；设计见 `docs/EVALUATION_V2_DESIGN.md`「第一批测量修正」 |
 
 ## 3. 已完成
 
@@ -57,6 +59,12 @@ SvcPathfinder — Evidence-grounded Multi-Agent Runtime for Kubernetes Service C
 | P1-3 Artifact 50 KiB | 完成 | `runtime/artifacts.py`, `tests/test_artifacts.py` |
 | B1 Badcase Registry | 完成（最小） | `eval/badcases`, `scripts/badcase.py`, `docs/BADCASE_REPORT.md` |
 | BC-001–008 | 6 VERIFIED / 2 FIXED | 见 `eval/badcases/index.jsonl` |
+| Grader V2（修订 2.1） | 完成 | `eval/grader_v2.py`；`eval/replay/grader-v2.1/pilot-v1.4/`：24/24，closure 相对 grader-v2 不变 |
+| 第一批：严格引用 | 完成 | 报告只引用 finding 的证据；`tests/test_report_citation.py` |
+| 第一批：UNAVAILABLE 拆分 | 完成 | `net_dns_lookup` / `wl_get_events` 的能力缺失不生成证据；`tests/test_tool_status_unavailable.py` |
+| 第一批：DNS 可达性 | 完成 | `net_get_dns_config` 的 kind = `dns`；Runner 预检可达性矩阵；`UNREACHABLE` 不开跑 |
+| 第一批：Prompt 对等 | 完成 | Enhanced Single 对齐 Specialist 清单；Vanilla sha256 固定；`eval/v2/prompt_hashes.json` |
+| 第一批：Stage 1 runner | 完成 | `eval/stage1.py`：失败策略、熔断、续跑守卫、轮转、本地 badcase；`tests/test_stage1.py` |
 
 ## 4. 当前配置
 
@@ -104,9 +112,14 @@ Full Multi         24
 - Experiment 0：Vanilla vs Full Multi（48 logical，共享 24）
 - Experiment A：Enhanced Single vs Full Multi（48 logical，共享 24）
 - Full Multi run 的 `experiment_membership: ["0","A"]`，统计只算一次
-- 主指标：Evidence Closure、Evidence Efficiency
-- 结果/安全：Task Success、Joint RCA、Unsupported Claim、Forbidden
+- 主指标：`required_evidence_closure`、`evidence_efficiency`
+- 结果/安全：Task Success、`root_cause_correct`、Unsupported Claim、Forbidden
+  （`joint_rca_correct` 在公开案例上退化，Handoff 指标只作 wiring check，均不进主表）
 - 成本：Tokens/Task、Tool Calls/Task、Latency
+- task wall clock **180s**（2026-12-05 预注册修订；v1.4 pipeline 仍是 90s）
+- Profile 顺序按 rep 轮转：V→E→F / E→F→V / F→V→E
+- 开跑前预检：可达性矩阵，任何 Profile 的 closure 上限 < 0.95 即 `UNREACHABLE`，不开跑
+- 失败策略、熔断、INFRA 处理、续跑守卫：`docs/EVALUATION_V2_DESIGN.md` §6.2「Stage 1 运行协议」
 
 Stage 1b 预注册触发（同时满足）：
 
@@ -119,12 +132,18 @@ Evidence Efficiency max-min < 0.05
 
 成本差异不阻止 Stage 1b。若 Task Success 饱和但 Evidence Closure/Efficiency 有差异，直接报告差异。
 
+门槛用未舍入均值判定；标记 INFRA 的 run 不进主指标，另报敏感性。
+
 ## 8. 未完成 / 风险
 
 | 项 | 状态 |
 |---|---|
-| P1-4 完整 Full Runtime 验收 | 基础通过；需 Grader V2 后正式验收 |
-| Grader V2 | 未实现：Evidence Closure、Evidence Efficiency、Joint RCA、Unsupported Claim、Abstention、FP Rate、Context Retention |
+| P1-4 完整 Full Runtime 验收 | 基础通过；正式验收待 Stage 1 |
+| Grader V2 | 已实现并校准到 2.1（`docs/GRADER_V2_DESIGN.md` §18） |
+| Stage 1 72 runs | **未启动**；需全量测试 + dry run + 18 次 smoke 通过并与用户讨论 |
+| 严格引用 + 文本交接 | Multi 的 closure 结构性受限：Specialist 引用不了别人的证据，没有 finding 的 Specialist 什么也不引用；smoke 如实测量，不改规则 |
+| Handoff 证据共享 / Verifier 反馈回路 / 基于证据的路由 | 第二批，未做（Experiment B 的 treatment） |
+| Compaction | 实测上下文最高约 5k token，低于 24k 阈值，公开案例上不触发；`context_retention` 恒 null |
 | Badcase 自动捕获 | 已接 Runner + `reconcile`；尚未被真实 Stage 1 失败触发 |
 | BC-004 / BC-008 | 仅 FIXED（契约测试；模型行为未证明） |
 | Compaction LLM 兜底 | 未实现；Full 使用 deterministic |
@@ -136,11 +155,12 @@ Evidence Efficiency max-min < 0.05
 
 ## 9. 下一步顺序
 
-1. **Grader V2**（Stage 1 硬前置）。
-2. **Stage 1 Dry Run**：1 case × 3 Profiles，3 runs，不计入 72。
-3. **Stage 1 正式**：72 唯一 runs。
-4. 根据结果决定 B–F 消融；Stage 1b 仅在阈值触发。
-5. 最后可选 Langfuse exporter（本地 JSONL 仍是事实来源）。
+1. 第一批测量修正合入 main（已完成）。
+2. **dry run**：pilot C5 × 3 Profiles，3 runs，用 Stage 1 runner（`--case C5 --reps 1`，180s、预检、失败策略与正式运行一致），新目录，不覆盖 `dry-run-v2`；只提交 grade/manifest/summary。`eval/dry_run.py` 是 2026-12-04 的旧工具（90s、默认覆盖 `dry-run-v2`），不再使用。
+3. **18 次 smoke**：6 pilot × 3 Profiles × 1，用 Stage 1 runner；只检查接线，**不叫 baseline**，产物留本地。
+4. 与用户讨论 smoke 结果（特别是严格引用下各 Profile 的 closure），**之后才谈** Stage 1 72 runs。
+5. Stage 1 正式：72 唯一 runs；根据结果决定 B–F 消融；Stage 1b 仅在阈值触发。
+6. Langfuse 不接（用户明确要求）。
 
 ## 10. 协作规则
 
@@ -150,5 +170,8 @@ Evidence Efficiency max-min < 0.05
 - 不擅自扩大范围；不为了技术名词开发无价值模块。
 - 任何“完成”必须有代码、测试、Trace 或实验数据。
 - 先审计和评价，再决定是否修改。
-- 不覆盖 `pilot-v1.4` / `af06501` / 冻结评测集。
+- 不覆盖 `pilot-v1.4` / `af06501` / 冻结评测集 / `eval/replay/grader-v2/` / `eval/replay/fixtures-v2/` / `eval/replay/dry-run-v2/`。
+- 入库范围（用户 2026-12-05 决定）：实验只提交 `summary.json` / `summary.md` / `manifest.json` / `attempts.jsonl` 和每个 run 的 `grade.json`；
+  **不提交** `report.json` / `trace.jsonl` / `observations` / artifact / 原始 `tool_cache` / `k8s_states`。Stage 1 runner 的 `--export-committable` 只拷这些。
+- Stage 1 的 72 runs：先全量测试 + dry run + 18 次 smoke，与用户讨论后才启动。从不 push。
 - 本地数据是唯一实验事实来源；Langfuse 只是可选观测副本。

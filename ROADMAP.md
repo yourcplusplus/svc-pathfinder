@@ -29,7 +29,7 @@ polish (P1/P2 below) is **not** complete; optional Phases 5–6 are not counted.
 
 ## What is validated
 
-- **113 deterministic tests** pass (`pytest -q`), including 6 real Cloud-OpsBench
+- **237 deterministic tests** pass (`pytest -q`), including 6 real Cloud-OpsBench
   snapshots driven by a deterministic oracle through the whole pipeline.
 - **24/24 real model runs** (`pilot-v1.4`, DeepSeek `deepseek-chat`):
   - every case Multi and Single: 3/3 Task Success (C1, C5 paired; C2–C4, C6 Multi)
@@ -67,7 +67,24 @@ polish (P1/P2 below) is **not** complete; optional Phases 5–6 are not counted.
    - 1 case × 3 Profiles; flags/manifest/trace/handoff/grader/budget checks pass;
    - shared task budget 200k/40k/18/90s; manifest `budget_scope=task`;
    - multi run was `ENDPOINTS_NOT_READY` (GT DNS) but joint RCA is recorded; not a config failure.
-   - **Next:** merge `grader-v2` to main; Stage 1 72 runs requires separate approval.
+6. **Batch 1 measurement fixes (2026-12-05)** on branch `batch1-measurement`:
+   - report cites only evidence the findings cite; `UNAVAILABLE` (missing
+     capability) is split from `NO_DATA` (query ran, empty) and creates no
+     evidence; degenerate metrics (`joint_rca_correct`, handoff scores) leave
+     the Stage 1 table; gate decided on unrounded means; INFRA runs excluded
+     from primary metrics and shown in a sensitivity block;
+   - **metric-validity blocker fixed**: `net_get_dns_config` carries `dns`
+     evidence, so the Vanilla baseline can reach the `dns` required kind on the
+     three DNS cases (it was capped at 5/8 = 0.625); the Stage 1 runner now
+     refuses any (case, profile) whose closure ceiling is below the gate;
+   - Enhanced Single prompt carries the specialists' checklist; Vanilla prompt
+     unchanged (sha256 pinned); Stage 1 runner with failure policy, breaker,
+     dirty-tree and resume guards; wall clock 180 s for Stage 1;
+   - design: `docs/EVALUATION_V2_DESIGN.md` (batch-1 record, §4.6, §6.2),
+     `docs/GRADER_V2_DESIGN.md` §18.
+   - **Next:** merge to main → dry run (C5 × 3 profiles) → 18-run smoke (wiring
+     check only, not a baseline) → discuss with the user → only then Stage 1
+     72 runs.
 6. P2 runtime: explicit tool_call/decision/compaction trace events,
    Compaction Retention metric, LLM triage/plan, parallel specialist fan-out.
 7. Optional Phase 5 ReflectRAG, Phase 6 Kind.

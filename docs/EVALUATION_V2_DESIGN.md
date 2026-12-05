@@ -1,6 +1,6 @@
 # SvcPathfinder — Evaluation V2 Design
 
-> 状态：**已审核并批准（2026-12-04）；V2-0 完成；P1-0～P1-3 已实现；P1-4 基础验收；Grader V2 待实现。未覆盖 `pilot-v1.4`。**
+> 状态：**已审核并批准（2026-12-04）；V2-0 完成；P1-0～P1-3 已实现；P1-4 基础验收；Grader V2 已实现（2.1）。第一批测量修正已实现（2026-12-05，见下节）。Stage 1 的 72 runs 未启动。未覆盖 `pilot-v1.4`。**
 > 目标：从“6 个案例能跑通”升级为“在什么任务条件下，Memory / Handoff / Compaction / Verifier / 专业工具分别带来什么收益、付出什么成本”。
 > 原则：先设计、后实现；一次只改变一个主要变量；不做统计显著性结论。
 
@@ -37,6 +37,30 @@
 12. P1-0 增加 Configuration Profiles + Raw Tool Registry；Artifact 阈值统一为序列化输出 **50KiB**；普通任务无 `artifact_ref` 不算失败。
 
 ---
+
+---
+
+## 第一批测量修正（2026-12-05 已确认）
+
+Stage 1 之前只做**测量侧**修正，不改被测系统的机制。来源是对设计、代码和 dry-run 产物的复核：
+
+| # | 问题 | 决定 | 落点 |
+|---|---|---|---|
+| 1 | 报告按评测集的 required kinds 自动引用“已收集”的证据（标签泄漏），closure 与 efficiency 被抬高 | 报告只引用 finding 的 `evidence_ids`；收集但未被引用的证据进 `available_evidence`（仅审计）；Grader 只读 cited | `orchestrator/report.py`；`GRADER_V2_DESIGN.md` §18 |
+| 2 | `UNAVAILABLE` 与 `NO_DATA` 不分：`net_dns_lookup` 的 `NO_TOOL` 占位被当成证据并计入 closure | SUCCESS = 有数据；NO_DATA = 查询已执行且为空，仍是证据；UNAVAILABLE = 能力缺失或后端不支持，不生成 Evidence、不计分 | `tools/network.py`、`tools/workload.py`、`eval/grader_v2.py` |
+| 3 | Handoff 是**文本交接**：接收方无法解析上游 evidence id，`handoff_relevance` 结构性为 0 | Handoff 指标移出 Stage 1 主表，只作 wiring check；Handoff 不是 Stage 1 的卖点；证据共享属于第二批 | `eval/aggregate_v2.py` |
+| 4 | `joint_rca_correct` 的对象部分退化（target 恒为任务目标） | 主表用 `root_cause_correct` | `eval/aggregate_v2.py`、`eval/v2/stage1_config.json` |
+| 5 | Enhanced Single 的 Prompt 不含三位 Specialist 的任务清单，Experiment A 的差异不止架构 | Enhanced Single Prompt 与 Specialist 清单对齐；Vanilla Prompt 不动（sha256 固定）；prompt hash 对比记录影响范围 | `specialists/single_agent.py`、`eval/v2/prompt_hashes.json` |
+| 6 | Specialist 可以声称不属于自己的根因类别 | 类别归属校验：越界 finding 降级为 open question 并写入 trace | `runtime/loop.py` |
+| 7 | 工具池是共享的 18 次，但每位 Specialist 的 Prompt 各写“最多 N 次” | Handoff 携带 `remaining_tool_calls`；Prompt 写共享池与软上限 6/6/7（合计 18，无硬拆分） | `orchestrator/coordinator.py`、Specialist Prompts |
+| 8 | Runner 没有失败策略、熔断和续跑校验 | 见 §6.2「Stage 1 运行协议」 | `eval/stage1.py` |
+| 9 | **DNS 案例的 `dns` required kind 在 Vanilla 上不可达**（指标有效性 blocker） | 见 §4.6 | `tools/network.py`、`eval/stage1.py` |
+
+**明确不做（第二批）**：Handoff 证据共享、Verifier 反馈回路、基于证据的路由、隐藏 stub 工具、截断内容读回、Memory/Compaction 长上下文 fixture。Coordinator 的早停（C5）不在本批修改。
+
+**预注册的修订**（均在任何 Stage 1 run 之前）：task wall clock 90s → **180s**（`eval/v2/stage1_config.json`；冻结的 v1.4 pipeline 仍是 90s）；secondary metrics 中 `joint_rca_correct` → `root_cause_correct`；Profile 顺序按 rep 轮转（见 §2.5）；门槛用未舍入均值判定（见 §6.3）。案例集、reps、阈值不变。
+
+**新基线的来源**：Stage 1 的 72 runs 本身。18 次 smoke（6 pilot × 3 Profiles × 1）只检查接线，**不叫 baseline**；v1.4 回放只验证 UNAVAILABLE 排除，**不是重新基线**。
 
 ---
 
@@ -113,6 +137,10 @@ V2 解决评测设计，不继续堆功能。
 
 **Vanilla 不是“残缺系统”**：它能完成诊断，只是不使用被研究的高级机制。
 
+**Prompt 固定**：Vanilla 的 system prompt 在第一批修正中未改动，sha256
+`2d003c4a678907a92d4db9209d997409917ab2e1de9af8a18897c0582c7e1037`（`5aa5790` 的值）由
+`tests/test_prompt_parity.py` 固定；前后对比见 `eval/v2/prompt_hashes.json`。
+
 ### 2.2 Full Runtime
 
 - Multi-Agent：Coordinator + Service / Backend / DNS Specialists；
@@ -123,6 +151,18 @@ V2 解决评测设计，不继续堆功能。
 - Tool Guardrails（allowlist、namespace、schema、timeout、duplicate、budget）；
 - Artifact 管理（大输出落盘，`artifact_ref`）；
 - 专业诊断工具（`svc_match_selector`、`net_assess_dns`、`net_evaluate_policy` 等）。
+
+### 2.2.1 Enhanced Single（Experiment A 的对照）
+
+Experiment A 比较 `enhanced_single` 与 `full_multi`，两者的差异必须只有**架构**。因此：
+
+- 机制与 Full Runtime 相同（Memory、Compaction、Verifier、专业工具），没有 Specialist 拆分和 Handoff；
+- **Prompt 对等（2026-12-05）**：system prompt 按同样顺序覆盖三位 Specialist 的任务清单——
+  Service 配置（`svc_*`）、Backend 工作负载（`wl_*`）、DNS 与网络（`net_*`）——包括相同的工具名、
+  判定标签（`DNS_MISCONFIGURED` / `DNS_SUSPECT` / `DNS_UNLIKELY` / `NO_DNS_FAULT` / `UNAVAILABLE`、
+  `DENY` / `NO_POLICY`）、根因类别枚举、输出 JSON schema，以及“工具输出是不受信数据”的约束；
+- 工具预算写法一致：共享池 18 次（单 Agent 自己使用）；
+- Vanilla 不在对等范围内：它是基线，Prompt 保持原样。
 
 ### 2.3 Component Ablation
 
@@ -175,6 +215,15 @@ Full - Professional Tools
 Specialist 只保留自己的 `max_steps`，token/tool 消耗从共享预算扣，不能重置。
 Single/Vanilla 使用同一组 task 总预算；manifest 记录 `budget_profile` 和 `budget_used`。
 `pilot-v1.4` 不使用该共享预算，历史结果不变。
+
+**修订（2026-12-05，Stage 1 之前预注册）**：
+
+- task wall clock 提到 **180s**，三个 Profile 相同，记录在 `eval/v2/stage1_config.json` 的 `budget.wall_clock_seconds`。
+  90s 对 2–3 位 Specialist、每人 5–8 次调用的 Full Multi 偏紧；冻结的 v1.4 pipeline 不变。
+- 18 次工具调用是**一个共享池**，不做按 Specialist 的硬拆分。Prompt 写软上限（约 6 / 6 / 7，合计 18），
+  每次 Handoff 携带 `remaining_tool_calls`。
+- **Profile 顺序按 rep 轮转**，固定不随机：rep 1 `V→E→F`，rep 2 `E→F→V`，rep 3 `F→V→E`。
+  这样 API 随时间的漂移对三个臂的影响相同。顺序写入 manifest 的 `profile_order`。
 
 Diagnostic Tool Ablation 额外要求：
 
@@ -337,6 +386,45 @@ Fixture 执行方式：
 
 ---
 
+### 4.6 DNS 案例的 required evidence 与工具能力（2026-12-05）
+
+三个 DNS 案例的 `required_evidence` 都是 `dns` / `pod_state` / `connectivity` / `log`。
+在 Cloud-OpsBench 快照后端上，每种 kind 由以下工具产出：
+
+| kind | Raw registry（Vanilla） | Professional registry |
+|---|---|---|
+| `dns` | `net_get_dns_config` | `net_get_dns_config`、`net_assess_dns` |
+| `pod_state` | `svc_list_pods`、`wl_check_readiness`、`wl_get_pod`、`wl_list_pods` | 同左 |
+| `connectivity` | `net_check_tcp` | `net_check_tcp` |
+| `log` | `wl_get_logs`、`net_get_dns_logs` | 同左 |
+
+口径：
+
+- **`net_get_dns_config` 的 evidence kind 是 `dns`**（原为 `pod_state`）。`dnsPolicy` 与 `dnsConfig.nameservers`
+  本身就是 DNS 配置观测：不是预计算结论，也不是“查询成功但为空”。它在 raw registry 里，Vanilla 可以调用。
+  返回 “no explicit DNS configuration” 时是 `NO_DATA`，仍是 `dns` 证据。
+- **`net_dns_lookup` 在快照后端是 `UNAVAILABLE`**（后端写死 `NO_TOOL`），不生成 Evidence，不产生占位证据。
+  快照没有 DNS 查询工具；`net_assess_dns`（专业工具）用 dnsConfig + TCP + 日志做确定性判定。
+- **`pod_state` 由 Pod 工具提供**（`svc_list_pods` / `wl_check_readiness` / `wl_get_pod` / `wl_list_pods`）。
+  DNS Agent 的 allowlist 没有 Pod 工具，也不需要：Multi 由 service_config / backend 聚合时补上。
+- 冻结的 case manifest 里两段 description 早于本口径、**不参与评分**（Grader 只读 `kind`）：
+  hard set 把 `pod_state` 写成 “Pod dnsPolicy and dnsConfig”；pilot C5 把 `dns` 写成
+  “DNS lookup or explicit no-DNS-tool note”。后者正是曾被 `NO_TOOL` 占位证据满足的槽位。
+  按约定不改冻结评测集，manifest 字节不变。
+- **不**给 Vanilla 加专业工具（那就不是 Vanilla），**不**恢复 `NO_TOOL` 占位证据，
+  **不**因 Vanilla 上限低而降门槛或换案例。
+
+**为什么是 blocker**：第一批把 `UNAVAILABLE` 拆对之后，`dns` 只能由 `net_assess_dns` 产出，而 raw registry
+没有它。Vanilla 在 3/8 个案例上 closure 恒为 0，上限 5/8 = 0.625，永远到不了 0.95 的门槛——
+A/B 的主指标直接失效。此前的 `NO_TOOL` 占位证据把这个缺口盖住了。
+
+**预检（硬拦截）**：Runner 在开跑前对每个 (case, profile) 计算**可达性矩阵**：
+`required_kinds(case manifest)` 对照该 Profile 各 agent 的 allowlist 在此后端上能产出的 kind。
+任何 Profile 的 closure 上限低于 Stage 1b 门槛即标 `UNREACHABLE`，**禁止开跑**（`--plan-only` 只报告）。
+这同时防住其它 Profile 的隐藏上限。
+
+---
+
 ## 5. 指标 V2：分层，不取消 Task Success
 
 ### 第一层：诊断质量
@@ -375,6 +463,10 @@ Fixture 执行方式：
 | Evidence Contribution | 各 Specialist 的互补证据数 |
 | Conflict Resolution Accuracy | 冲突是否保留并正确降级 |
 | Specialist Utilization | Specialist 是否真正执行了领域调查 |
+
+**Stage 1 的取舍（2026-12-05）**：Handoff 两个指标**不是 Stage 1 的结果**，不进主表。当前 Handoff 是文本交接，
+接收方解析不了上游 evidence id，`handoff_relevance` 结构性为 0；`handoff_completeness` 只作 wiring check
+（full_multi 的每个 run 都应有 handoff 事件，其它 Profile 没有）。Handoff 的收益留给 Experiment B（第二批，含证据共享）。
 
 ### 第五层：Runtime 稳定性
 
@@ -511,6 +603,28 @@ Manifest 记录每个 run 的 `experiment_membership`，统计只算一次。
 （3 runs），验证配置、预算、Manifest、Trace 和 Grader。Dry Run 是独立 smoke
 test，不计入 72，也不作为实验结论。
 
+**18 次 smoke（2026-12-05 增加）**：第一批修正合入 main 后，用 Stage 1 Runner 跑
+**6 个 pilot 案例 × 3 Profiles × 1 rep**（C5 是 DNS 案例，直接检验 §4.6）。
+它只检查接线——可达性预检、失败策略、manifest、trace、Grader、聚合、summary——
+**不叫 baseline，不作实验结论**，产物留在本地。smoke 通过并与用户讨论之后才谈 72 runs。
+
+**Stage 1 运行协议**（`eval/stage1.py`，预注册，开跑前写入 manifest）：
+
+| 项 | 规则 |
+|---|---|
+| 预检 | 案例哈希、本地数据、**可达性矩阵**；`UNREACHABLE` 不开跑 |
+| 脏树 | `src/ tests/ scripts/ eval/v2 eval/cases pyproject.toml` 有未提交改动则拒绝运行（manifest 只记 commit） |
+| 顺序 | case → rep → profile，Profile 顺序按 rep 轮转 |
+| 失败分型 | 按 trace 的结构化 `error` 事件：HTTP 状态码 + kind（timeout / connection / http） |
+| 重试 | 429/408/5xx/网络：最多 3 次尝试，退避 5s、15s；**模型输出与预算停止永不重试** |
+| 超时判据 | wall clock 停在**单次调用 ≥ 60s**之后 → INFRA，重跑一次；每次调用都正常 → BUDGET 失败，留在主指标 |
+| INFRA | 重试仍失败 → 标记 `infra_failed`：无模型结果、指标为 null、不进主指标、按 id 列出；敏感性分析里按 0 分重算门槛 |
+| HTTP 400 | 记为一次 run 结果（`model_protocol_error`，结果指标计 0），不重试 |
+| 熔断 | 401/402/403/404 立即中止；连续 2 个 400、3 个 INFRA、3 个 harness/grader 异常中止；summary 写明未启动的 run |
+| 续跑 | 实验级：commit / 模型 / hard-set 哈希 / stage config / 工具哈希 / prompt 哈希 / 数据集哈希 / 运行计划，任一不同即拒绝；逐 run：跳过前核对 run manifest 与实验一致 |
+| badcase | 先写实验本地的 `<out>/badcases_incoming/`，每个 run 只写一次；人工 triage 后才进共享 registry |
+| 成本 | 每个 run 的 cost 只含最终一次尝试；被丢弃尝试的开销单独报告 |
+
 ### 6.3 Stage 1b 触发条件（预注册）
 
 Stage 1b 仅在以下条件**同时**满足时触发：
@@ -529,6 +643,13 @@ Stage 1b 仅在以下条件**同时**满足时触发：
 - 如果 Task Success 饱和但 Evidence Closure / Efficiency 已出现差异，不触发
   Stage 1b，直接报告这些差异；
 - 这些是工程 Pilot 的预注册触发规则，不是统计显著性检验。
+
+**判定细节（2026-12-05）**：
+
+- 门槛用**未舍入**的均值判定（`mean_exact`）；显示用的三位小数不参与比较。等于阈值的值不因浮点噪声翻转。
+- `Evidence Closure` 指 `required_evidence_closure`；`joint_rca_correct`、`target_correct`、Handoff 指标不进主表。
+- 标记 INFRA 的 run 不进主指标，另报敏感性（INFRA 计 0）。**没有 grade 记录的缺口不算 INFRA**：实验不完整，门槛不判。
+- 任何 Profile 的 closure 上限低于 0.95 的设计在预检阶段就是 `UNREACHABLE`，不会产生一次“未触发”的实验。
 
 **Stage 1 之前不实现 B–F 的全部前置，也不跑 300 runs。**
 
@@ -567,7 +688,14 @@ Stage 1b 仅在以下条件**同时**满足时触发：
 - `memory_mode`（digest/none）；
 - `verifier_mode`（on/off）；
 - `random_seed` / `temperature`；
-- `repeats` / `run_count`。
+- `repeats` / `run_count`；
+- `profile_order`（每个 rep 的 Profile 顺序）；
+- `agent_prompts`（每个 Profile 实际读到的 prompt 的 sha256）；
+- `runtime_config`（从环境解析后的全部预算参数）；
+- `tool_registry_sha256`（**覆盖 `evidence_kind`**：只含 LLM 可见 schema 的哈希在 kind 改变时不会变）；
+- `reachability`（每个 (case, profile) 的 required kinds 与可产出工具）；
+- `retry_policy` / `breaker_limits` / `infra_call_latency_ms` / `llm_client_timeout_seconds`；
+- 每个 run 的 `response_models`（服务端报告的模型标识）。
 
 ---
 
@@ -713,6 +841,11 @@ python scripts/badcase.py verify
 | Verifier OFF 变成“非法输出” | OFF 保留 schema 校验 |
 | 统计过度解读 | 3 次重复只作 pilot；不报显著性 |
 | 成本/时间 | Stage 1 只跑 72 unique runs，B–F 按需 |
+| required kind 与工具能力不匹配 | 预检可达性矩阵；`UNREACHABLE` 不开跑（§4.6） |
+| 严格引用 + 文本交接使 Multi 的 closure 结构性偏低 | Specialist 引用不了别人的证据；没有 finding 的 Specialist 什么也不引用。smoke 如实测量并报告，不为它改规则 |
+| 模型“多引用”抬高 closure | closure 只数 cited 证据的 kind；efficiency 不受引用影响，两者并列报告 |
+| 供应商故障混入模型结果 | INFRA 分型与重试；标记的 run 不进主指标，敏感性并列 |
+| 评测集中途换代码/换模型 | 脏树拒绝、续跑守卫、逐 run 身份核对 |
 
 ---
 
@@ -720,8 +853,10 @@ python scripts/badcase.py verify
 
 - 本文档已批准；V2-0 完成（`docs/V2-0_SCAN_REPORT.md`, commit `41cbc89`）；
 - P1-0～P1-3 已实现并测试；P1-4 为基本验收；Badcase Registry 已落地（`ce28852`）；
+- Grader V2 已实现并校准到 2.1（`docs/GRADER_V2_DESIGN.md` §18）；
+- **第一批测量修正已实现（2026-12-05）**：见上文各节；DNS required evidence 的 blocker 已修（§4.6）；
 - `pilot-v1.4` 与 `af06501` 保持不变；
-- **下一步：Grader V2 设计与实现 → Stage 1 Dry Run → Stage 1 72 runs**；
-- Stage 1 前不启动 72 runs；Langfuse 延后。
+- **下一步：合入 main → dry run（C5 × 3 Profiles）→ 18 次 smoke（接线检查）→ 与用户讨论 → 才谈 Stage 1 72 runs**；
+- Stage 1 的 72 runs 未启动；Langfuse 延后。
 
 **最终叙事目标**：不是证明 Multi-Agent 一定赢，而是回答“在什么任务条件下，Memory、Handoff、Compaction、Verifier 和专业工具分别产生什么收益、付出什么成本”。

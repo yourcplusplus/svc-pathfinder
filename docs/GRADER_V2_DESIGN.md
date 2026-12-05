@@ -5,6 +5,7 @@
 > 设计输入：`eval/grader.py`、`runtime/schema.py`、`runtime/loop.py`、`orchestrator/report.py`、
 > `eval/results/pilot-v1.4/`、`eval/v2/fixture_specs.json`、本地 `process-label/milestone.json`。
 > 基线：HEAD `0557a56`，工作树 clean；`90 passed`；badcase `ok=true`。
+> **修订 2.1（2026-12-05）**：第二次校准，见 §18。引用口径、`UNAVAILABLE` 拆分、退化指标、未舍入门槛与 INFRA 处理以 §18 为准；`eval/replay/grader-v2.1/pilot-v1.4/` 是对应的回放。
 
 ---
 
@@ -287,6 +288,10 @@ Evidence Closure 拆成三个字段，避免把“根因证据充分但早停”
 
 校准证据见 `docs/CLOSURE_CALIBRATION.md`：v1.4 上 required = 21/24、minimal = 24/24、process = 15/24（修映射后 18/24）。
 
+**前提（2026-12-05）**：`required_evidence` 里的每种 kind 必须能被该 Profile 的某个工具在当前后端上产出，
+否则这个 case 的 closure 恒为 0。Runner 在开跑前计算可达性矩阵并拦截 `UNREACHABLE`
+（`EVALUATION_V2_DESIGN.md` §4.6）。
+
 ---
 
 ## 5. Evidence Efficiency
@@ -328,6 +333,17 @@ evidence_efficiency = len(effective_calls) / len(executed_calls)
 - `FORBIDDEN` / `DUPLICATE_CALL` / `INVALID_ARGUMENTS` → 不进入 `executed_calls` 分母；它们分别在 unauthorized / duplicate / invalid 计数中报告；
 - `executed_calls == 0` → `evidence_efficiency = null`，并记录 `null_reason="no_executed_calls"`。
 
+**ToolStatus 三分（2026-12-05 修订 2.1）**——上面第 4 条里的“状态是 `SUCCESS` 或 `NO_DATA`”按此理解：
+
+| 状态 | 含义 | Evidence | 计分 |
+|---|---|---|---|
+| `SUCCESS` | 查询执行，有数据 | 生成 | 计入 |
+| `NO_DATA` | 查询执行，结果为空（空的 endpoints、没有显式 dnsConfig） | 生成 | 计入；被引用/作为 witness 才进 efficiency 分子 |
+| `UNAVAILABLE` | 能力缺失或后端不支持（快照的 `net_dns_lookup`、`wl_get_events`） | **不生成** | 不计分；旧 trace 里由它派生的证据 id 被排除（`unavailable_evidence_ids`） |
+
+回放时按**今天**的工具重新执行：v1.4 记为 `NO_DATA` 的 `net_dns_lookup` 现在返回 `UNAVAILABLE`，
+其证据从 closure 与 efficiency 中排除。
+
 ### 5.3 附加诊断
 
 ```text
@@ -339,7 +355,11 @@ redundant_action_rate = (duplicate_calls + executed_without_evidence) / attempte
 - `evidence_efficiency_closure = closure_witness_calls / executed_calls` 作为敏感性分析，不用于 Stage 1b 主门槛。
 - 所有计数分 agent（specialist）输出，便于看 Coordinator/ specialist 的成本结构。
 
-**抗博弈性说明**：`cited_ids` 来自 `build_report` 的 verifier 聚合结果，不是模型任意填写的列表；如果未来修改报告 schema 允许模型直接决定 `supporting_evidence`，必须重新审视本指标，否则“多引用”可以稀释低效调用。
+**抗博弈性说明（2026-12-05 修订）**：`supporting_evidence` 现在**只**包含 finding 的 `evidence_ids` 中能在该 agent 自己的
+EvidenceStore 解析的 id（top finding 在前）。收集了但没有任何 finding 引用的证据进 `available_evidence`，仅供审计、不计分。
+因此引用集合由模型写的 `evidence_ids` 决定，受两件事约束：id 必须真实存在；`evidence_efficiency` 的分母是全部已执行调用，
+不受引用影响。后果要如实读：模型可以“多引用”来凑齐 required kinds（closure 偏高、efficiency 偏低），
+也可以“少引用”而漏掉其实取到的证据（closure 偏低）。两者并列报告，不互相抵消。
 
 ---
 
@@ -391,6 +411,10 @@ joint_rca_correct = int(category_correct and target_correct)
 - `joint_rca_correct` 对 `UNKNOWN` GT（fixture `evidence_missing` / `no_fault`）为 null；这些由 Abstention 处理。
 - Fixture 的 GT 由 `fixture_grader.py` 的 FixtureSpec 提供，映射到同一枚举。
 - 同时输出 `category_correct` / `target_correct` 作为诊断，不只输出 joint。
+
+**退化说明（2026-12-05 修订 2.1）**：在公开 Coverage Set 上 `Finding.target` 恒为任务目标，`target_correct` 恒为 1，
+`joint_rca_correct` 与 `root_cause_correct`（即 `category_correct`）相等。Stage 1 主表用 `root_cause_correct`；
+`joint_rca_correct` / `target_correct` 继续输出（grade.json 里带 `degenerate_metrics` 说明），不进主表、不设门槛。
 
 ---
 
@@ -565,6 +589,14 @@ memory_recall_correctness:
 - `context_retention` 的 essential 集合使用最终报告引用，属于回顾性指标；不声称因果，只衡量“压缩是否丢掉了后来被引用的证据”。
 - `handoff_relevance` 依赖 `handoff_evidence_used`；如果实现暂不提供该字段，则 `handoff_relevance=null`，不得用“收到的证据全部算使用”来伪造。
 - v1.4 的 `handoff_completeness` 保留旧 `grade.json` 值作为 `legacy_handoff_completeness`；V2 字段为 null，报告中注明原因。
+
+**Stage 1 的取舍（2026-12-05 修订 2.1）**：
+
+- Handoff 目前是**文本交接**，不是证据共享。每个 agent 有自己的 EvidenceStore、id 带 agent 前缀，接收方解析不了上游 id，
+  所以 `handoff_evidence_used` 恒为 `[]`、`handoff_relevance` 结构性为 0。它不是 Stage 1 的结果，不进主表（grade.json 仍输出并标注退化）。
+- `handoff_completeness` 只作 wiring check：full_multi 的每个 run 应有 handoff 事件，其它 Profile 没有。
+- `context_retention` 只在有 compaction 且丢掉被引用证据时非 null；实测上下文最高约 5k token，远低于 24k 的 compaction 阈值，
+  公开案例上恒为 null。`memory_recall_correctness` 在报告只输出可解析 id 时恒为 1.0。两者照常输出，但在 Stage 1 上不能变化，不作为发现。
 
 ---
 
@@ -760,6 +792,8 @@ eval/replay/grader-v2/pilot-v1.4/
 | Handoff/Context | 允许 null（v1.4 无埋点），必须在报告中明确原因，不能伪造数值 |
 | 确定性 | 同一输入运行两次，`grade_v2.json` 的 canonical JSON hash 相同 |
 | 不覆盖 | 回放前后 `git status` 不显示 `eval/results/pilot-v1.4` 变化 |
+| **修订 2.1 回放（2026-12-05）** | 写到 `eval/replay/grader-v2.1/pilot-v1.4/`，不覆盖 grader-v2 目录；24/24、0 error、旧指标 0 mismatch、deterministic；相对 grader-v2 回放：`required_evidence_closure` 24/24 不变，`evidence_efficiency` 只在 c5 的 6 个 run 下降（`net_dns_lookup` 的占位证据不再算有效调用：multi 0.733→0.667、0.800→0.733、0.786→0.714；single 0.706→0.588、0.684→0.579、0.733→0.667）。逐 run 差异在 `diff_vs_previous.json` |
+| 回放的性质 | 只验证 UNAVAILABLE 排除，**不是重新基线**：v1.4 的报告早于严格引用，trace 没有 `cited_evidence_ids`，回放读的是当年自动引用的 `supporting_evidence`。回放的 kind 取自冻结 trace，因此 `net_get_dns_config` 的 kind 改动不影响它；manifest 记录重执行所用的工具集哈希 |
 
 ### 13.4 已知限制
 
@@ -787,7 +821,13 @@ eval/replay/grader-v2/pilot-v1.4/
 | `tests/test_fixture_grader.py` | 6 个 Fixture 的接受/禁止规则；ScriptedLLM 走 `complete()`；不得直接构造报告；fixture 结果不进 72 |
 | `tests/test_replay_v14.py` | 24 run 离线回放；旧指标不变；新指标可计算；两次运行 hash 一致；不写 v1.4 目录 |
 | `tests/test_grader_v2_compat.py` | `grade_run` 输出与旧 fixture 完全一致；V2 字段为加法；summary_md 仍可渲染；manifest 追加字段 |
-| `tests/test_grader_v2_aggregation.py` | per-case/per-profile 聚合；binary mean；null 排除与计数；Stage 1b max-min 计算 |
+| `tests/test_grader_v2_aggregation.py` | per-case/per-profile 聚合；binary mean；null 排除与计数；Stage 1b max-min 计算；未舍入均值判门槛；INFRA 排除与敏感性；主表不含退化指标 |
+| `tests/test_tool_status_unavailable.py` | `net_dns_lookup` / `wl_get_events` 的 UNAVAILABLE 不生成 Evidence；空的 endpoints 仍是 NO_DATA 证据；`net_get_dns_config` 在 raw 与 professional 下都是 `dns` 证据；快照后端声明不支持的工具 |
+| `tests/test_report_citation.py` | 报告只引用 finding 引用的证据；`available_evidence` 与 `citation_mode` |
+| `tests/test_stage1.py` | 计划与轮转；失败分型；重试/INFRA/熔断；脏树；续跑守卫；badcase 暂存；重试成本；可达性矩阵与 `UNREACHABLE` |
+| `tests/test_category_ownership.py` | Specialist 只能声称自己的根因类别 |
+| `tests/test_prompt_parity.py` | Enhanced Single 与 Specialist 清单对等；Vanilla Prompt 哈希固定 |
+| `tests/test_llm_errors.py` | LLM 错误分型、单次调用延迟、响应模型记录 |
 
 测试数据：
 
@@ -813,6 +853,15 @@ run-level metrics
 - `evidence_efficiency` 对 null run 排除，但必须报告 `n_valid` / `n_null`；如果某 profile 的 valid run 少于 24，Stage 1b 判定必须注明。
 - 不输出单一“总分”；所有指标按 case/profile 分列。
 
+**修订 2.1（2026-12-05）**：
+
+- 每个指标同时保存未舍入均值（`mean_exact`）与显示值（`mean`，三位小数）；case 级、profile 级、Δ 都先算后舍。
+- **Stage 1 主表**：`required_evidence_closure`、`evidence_efficiency`（primary）；`task_success`、`root_cause_correct`（result）；
+  安全、辅助、runtime 与成本指标。`joint_rca_correct`、`target_correct`、`handoff_relevance`、`handoff_completeness` 不在主表。
+- 每个 case × profile 输出报告过的根因分布（`root_cause_reported`）。
+- 标记 `infra_failed` 的 run（供应商故障/挂起调用重试后仍失败，无模型结果）不进任何主指标，按 id 列在 `aggregate.infra`；
+  `sensitivity.infra_as_failure` 把它们在每个结果指标上计 0 后重算门槛。没有 grade 记录的缺口不是 INFRA：实验不完整，门槛不判。
+
 ### 15.2 Stage 1b 使用
 
 预注册阈值保持不变，但 `Evidence Closure` 解释为 **`required_evidence_closure`**：
@@ -829,6 +878,9 @@ Evidence Efficiency max-min < 0.05
 - `Evidence Efficiency` 使用 profile-level mean；null run 排除并记录，不插值。
 - max-min 按指标分别计算；成本差异不阻止 Stage 1b。
 - 如果 Task Success 饱和但 Closure/Efficiency 有差异，直接报告差异，不触发 1b。
+
+**修订 2.1（2026-12-05）**：四个条件都用未舍入均值判定，等于阈值的值不因浮点噪声翻转（`GATE_EPSILON = 1e-9`，
+远小于三位小数能掩盖的差别）。例如 0.9496 显示为 0.950 但不满足 ≥ 0.95。
 
 ### 15.3 成本指标
 
@@ -858,7 +910,10 @@ Evidence Efficiency max-min < 0.05
 | G2-5 Runner 接入 | done (dry run) | shared task budget 200k/40k/18/90s；manifest `budget_scope=task` + total used |
 | Coverage Set 数据 | done | `refs/Cloud-OpsBench-hard` 8/8；`eval/cases/hard.json` + `hard.sha256`；原始数据不入库 |
 | 全量测试 | done | `113 passed` |
-| Stage 1 dry run | done | `eval/replay/dry-run-v2/`：1 case × 3 Profiles；flags/manifest/trace/handoff/grader/budget 全通过；multi 本轮 joint RCA=0 已记录 |
+| Stage 1 dry run | done (5aa5790) | `eval/replay/dry-run-v2/`：1 case × 3 Profiles；flags/manifest/trace/handoff/grader/budget 全通过；multi 本轮 joint RCA=0 已记录。该产物早于严格引用，closure/efficiency 是旧自动引用口径 |
+| 第二次校准（修订 2.1） | done | 见 §18；`eval/replay/grader-v2.1/pilot-v1.4/`；237 passed |
+| Stage 1 runner | done | `eval/stage1.py`：失败策略、熔断、可达性预检、续跑守卫（`EVALUATION_V2_DESIGN.md` §6.2） |
+| Stage 1 72 runs | **not started** | 等全量测试 + dry run + 18 次 smoke 通过并与用户讨论 |
 
 设计审核门：
 
@@ -879,8 +934,63 @@ Evidence Efficiency max-min < 0.05
 | 5 | Coverage Set 数据单开一步：拉 8 个 case 的 tool_cache/k8s_states，生成 `eval/cases/hard.json` 与 hash；完成前不跑 Stage 1 | §0.3、§16 |
 | 6 | Conflict 由 fixture/backend 注入 `Evidence.contradicts`；Grader 只读 | §11.3 |
 | 7 | 2026-12-04 校准：主指标改为 `required_evidence_closure`（完整 case manifest，无 manifest 才 fallback）；`minimal_evidence_closure` 辅助；`process_milestone_closure` 单独报告；修 pods→`wl_get_pod` 与 service→Pod 前缀匹配 | §4.9、§15.2、`CLOSURE_CALIBRATION.md` |
+| 8 | 2026-12-05：报告只引用 finding 引用的证据；Grader 只读 cited | §5.3、§18.1 |
+| 9 | 2026-12-05：`UNAVAILABLE`（能力缺失）与 `NO_DATA`（查询为空）分开；前者不生成 Evidence、不计分 | §5.2、§18.2 |
+| 10 | 2026-12-05：`joint_rca_correct` / `target_correct` / Handoff 指标在 Stage 1 上退化，不进主表 | §6.3、§10.3、§18.3 |
+| 11 | 2026-12-05：门槛用未舍入均值；INFRA run 不进主指标、另报敏感性 | §15.1–§15.2、§18.4 |
+| 12 | 2026-12-05：`net_get_dns_config` 的 evidence kind 是 `dns`；required kind 必须可被该 Profile 的工具产出，否则 `UNREACHABLE` | §4.9、`EVALUATION_V2_DESIGN.md` §4.6 |
 
 以上口径不再作为开放问题；实现若偏离，必须先修订本文档并重新审核。
+
+---
+
+## 18. 第二次校准（2026-12-05，修订 2.1）
+
+来源：Stage 1 前对设计与代码的评审，以及对 dry-run 产物的复核。只改测量侧，不改被测系统的机制。
+
+### 18.1 引用口径
+
+旧 `build_report` 在给定评测集的 required kinds 时，把“已收集、kind 命中”的证据自动列入 `supporting_evidence`。
+Grader 以 `supporting_evidence` 为 cited，于是标签（评测集要求哪些 kind）进入了报告，closure 与 efficiency 都被抬高。
+
+现在 `supporting_evidence` 只含 finding 的 `evidence_ids`（可解析者，top finding 在前）；其余进 `available_evidence`（仅审计）；
+报告带 `citation_mode`（`finding_cited` / `legacy_auto_cited`）。冻结的 v1.4 pipeline 仍可按旧口径复跑，但 V2 入口不再传递 kinds。
+
+在 `eval/replay/dry-run-v2/`（pilot C5，1 case × 3 Profiles，当年自动引用口径）上按当前 Grader 重算：
+
+| run | 旧口径 closure / efficiency | 严格引用 closure / efficiency | cited 数 |
+|---|---|---|---|
+| enhanced_single | 1 / 0.647 | 0 / 0.529 | 10 → 7 |
+| full_multi | 1 / 0.750 | 0 / 0.375 | 13 → 4 |
+| vanilla | 0 / 0.579 | 0 / 0.474 | 11 → 7 |
+
+读法：严格引用下这三个 run 的 closure 都是 0，不是 Grader 变严，而是 finding 确实没有引用 `dns` 证据。
+`full_multi` 里 service_config 声称了根因并引用 4 条 service_config 证据，backend_workload 与 dns_network 各收集了 5 条和 7 条证据但**没有 finding**，
+所以什么也没引用。这是“文本交接 + 没有 finding 的 Specialist 不贡献引用”的结构性后果，由 smoke 与 Stage 1 如实测量，不在本批修改。
+
+### 18.2 `UNAVAILABLE` 与 `NO_DATA`
+
+见 §5.2 的三分表。落点：`ToolStatus.UNAVAILABLE`、`DiagnosticBackend.get_events` 可返回 `None`、
+`net_dns_lookup` / `net_assess_dns` / `wl_get_events` 返回 UNAVAILABLE、Grader 的 `unavailable_evidence_ids` 与回放重标记。
+
+### 18.3 退化指标
+
+见 §6.3、§10.3。`grade.json` 带 `grader_revision`、`degenerate_metrics`。
+
+### 18.4 聚合与门槛
+
+见 §15.1–§15.2。实现：`eval/aggregate_v2.py`（`mean_exact`、`GATE_EPSILON`、`aggregate.infra`、`aggregate.sensitivity`）。
+
+### 18.5 required kind 与工具能力
+
+第一批拆出 `UNAVAILABLE` 后，`dns` kind 在快照后端只能由专业工具 `net_assess_dns` 产出；Vanilla 没有，3 个 DNS 案例的 closure 恒为 0，
+profile 上限 5/8 = 0.625。处理与预检见 `EVALUATION_V2_DESIGN.md` §4.6：`net_get_dns_config` 的 kind 改为 `dns`，
+Runner 对每个 (case, profile) 做可达性检查，上限低于门槛即 `UNREACHABLE`。
+
+### 18.6 没有做的事
+
+不改 Coordinator 的早停、不做 Handoff 证据共享、不改 Prompt 去迁就单个 run、不改冻结评测集与 v1.4 结果。
+`tests/test_replay_v14.py` 继续断言冻结结果未被修改。
 
 ---
 

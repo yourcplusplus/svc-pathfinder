@@ -1,6 +1,6 @@
 # SvcPathfinder — Progress & Evidence
 
-Last updated: 2026-12-04
+Last updated: 2026-12-05
 
 ## Phase status
 
@@ -18,7 +18,7 @@ Last updated: 2026-12-04
 
 ```text
 $ .venv/bin/python -m pytest -q
-113 passed
+237 passed
 ```
 
 ## V2 / P1 / B1 status
@@ -37,7 +37,15 @@ $ .venv/bin/python -m pytest -q
 | Fixture V2 | done | `eval/replay/fixtures-v2/`：6/6 passed，ScriptedLLM through normal AgentLoop |
 | Coverage Set 数据 | done | `refs/Cloud-OpsBench-hard` 8/8；`eval/cases/hard.json` + `hard.sha256`；原始数据不入库 |
 | Stage 1 dry run | done | `eval/replay/dry-run-v2/`：1 case × 3 Profiles；flags/manifest/trace/handoff/grader/budget 全通过；shared task budget 200k/40k/18/90s；multi 本轮 root cause 错但 joint RCA 已如实记录 |
-| Stage 1 dry run + 72 runs | pending | dry run 通过；72 runs 未启动，需另行批准 |
+| Grader 2.1（第二次校准） | done | 严格引用；`UNAVAILABLE` 与 `NO_DATA` 分开；退化指标不进主表；未舍入门槛；INFRA 排除 + 敏感性；`docs/GRADER_V2_DESIGN.md` §18 |
+| v1.4 回放（grader 2.1） | done | `eval/replay/grader-v2.1/pilot-v1.4/`：24/24，closure 相对 grader-v2 24/24 不变；efficiency 仅 c5 的 6 个 run 下降；不是重新基线 |
+| Fixtures（grader 2.1 重跑） | done | 6/6，逐字段与 `eval/replay/fixtures-v2/` 一致，未另存目录 |
+| DNS 可达性（指标有效性 blocker） | done | `net_get_dns_config` kind → `dns`；Vanilla 在 DNS 案例上的 closure 上限从 5/8 恢复到可达；Runner 预检可达性矩阵，`UNREACHABLE` 不开跑 |
+| Enhanced Single Prompt 对等 | done | `specialists/single_agent.py`；Vanilla sha256 不变；`eval/v2/prompt_hashes.json`；`tests/test_prompt_parity.py` |
+| Stage 1 runner | done | `eval/stage1.py`：失败策略、熔断、脏树、续跑守卫、顺序轮转、本地 badcase、重试成本；`tests/test_stage1.py` |
+| dry run（新口径） | pending | 合入 main 后跑 C5 × 3 Profiles，新目录 |
+| 18 次 smoke | pending | 6 pilot × 3 Profiles × 1；接线检查，不叫 baseline |
+| Stage 1 72 runs | **not started** | 需全量测试 + dry run + smoke 通过并与用户讨论 |
 
 ## Runtime fixes applied after the first real runs
 
@@ -205,6 +213,16 @@ No failed runs; `executed_unauthorized = 0` in all runs.
 4. **Langfuse** tracing is not integrated; local JSON/JSONL is the evidence trail.
 5. **DeepEval** Plan Adherence / Step Efficiency are not integrated; the custom
    grader covers the required metrics.
+
+6. **Stage 1 has not been run.** Batch 1 fixed the measurement side only (citation,
+   UNAVAILABLE, DNS reachability, runner policy). Known and deliberately untouched
+   (batch 2): handoff evidence sharing, verifier feedback loop, evidence-based
+   routing, hiding stub tools, read-back of truncated tool output, long-context
+   fixtures for Memory/Compaction, and the Coordinator's early stop on C5.
+7. Under strict citation with a text-only handoff, `full_multi` closure is
+   structurally limited: a specialist cannot cite another specialist's evidence
+   and a specialist without a finding cites nothing. Measured by the smoke and
+   Stage 1, not patched.
 
 These are listed in `ROADMAP.md` as P1/P2; none are hidden or claimed as done.
 
