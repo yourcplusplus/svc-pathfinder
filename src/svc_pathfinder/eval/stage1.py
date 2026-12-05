@@ -39,7 +39,9 @@ from typing import Any
 from svc_pathfinder.config import RuntimeConfig
 from svc_pathfinder.eval.aggregate_v2 import (
     EXPERIMENTS,
+    GATE_EPSILON,
     PROFILES,
+    STAGE1B_THRESHOLDS,
     aggregate_stage1,
     cost_metrics,
     render_stage1_md,
@@ -69,10 +71,16 @@ from svc_pathfinder.eval.runner import (
 from svc_pathfinder.llm import OpenAICompatibleClient
 from svc_pathfinder.runtime.profiles import get_profile
 from svc_pathfinder.runtime.schema import SpecialistTask
+from svc_pathfinder.specialists.backend_workload import SPEC as BACKEND_SPEC
 from svc_pathfinder.specialists.backend_workload import SYSTEM_PROMPT as BACKEND_PROMPT
+from svc_pathfinder.specialists.base import SpecialistSpec
+from svc_pathfinder.specialists.dns_network import SPEC as DNS_SPEC
 from svc_pathfinder.specialists.dns_network import SYSTEM_PROMPT as DNS_PROMPT
+from svc_pathfinder.specialists.service_config import SPEC as SERVICE_SPEC
 from svc_pathfinder.specialists.service_config import SYSTEM_PROMPT as SERVICE_PROMPT
+from svc_pathfinder.specialists.single_agent import SPEC as SINGLE_SPEC
 from svc_pathfinder.specialists.single_agent import SYSTEM_PROMPT as SINGLE_PROMPT
+from svc_pathfinder.specialists.vanilla_agent import SPEC as VANILLA_SPEC
 from svc_pathfinder.specialists.vanilla_agent import SYSTEM_PROMPT as VANILLA_PROMPT
 from svc_pathfinder.tools.backends.cloudopsbench import CloudOpsBenchBackend
 from svc_pathfinder.tools.registry import build_registry as build_tool_registry
@@ -232,7 +240,7 @@ def plan_runs(
 
 def tool_registry_hash(tool_profile: str) -> str:
     registry = build_tool_registry(tool_profile)
-    payload = json.dumps(registry.schemas(), sort_keys=True, ensure_ascii=False)
+    payload = json.dumps(registry.fingerprints(), sort_keys=True, ensure_ascii=False)
     return sha256_bytes(payload.encode())
 
 
@@ -476,6 +484,91 @@ def preflight(contexts: dict[str, CaseContext]) -> dict[str, Any]:
     return {"ok": not problems, "cases": rows, "problems": problems}
 
 
+def unsupported_tools(backend) -> frozenset[str]:
+    """Tools the backend can never answer; a backend that declares none has none."""
+    declared = getattr(backend, "unsupported_tools", None)
+    return frozenset(declared()) if callable(declared) else frozenset()
+
+
+def profile_specs(profile_name: str) -> tuple[SpecialistSpec, ...]:
+    """The agents a profile runs; together their allowlists are what it can observe."""
+    if profile_name == "vanilla":
+        return (VANILLA_SPEC,)
+    if profile_name == "enhanced_single":
+        return (SINGLE_SPEC,)
+    return (SERVICE_SPEC, BACKEND_SPEC, DNS_SPEC)
+
+
+def producible_kinds(profile_name: str, backend) -> dict[str, list[str]]:
+    """Evidence kind -> tools of this profile that can produce it on this backend."""
+    allowed = set().union(*(spec.allowed_tools for spec in profile_specs(profile_name)))
+    stubs = unsupported_tools(backend)
+    kinds: dict[str, list[str]] = {}
+    for tool in build_tool_registry(get_profile(profile_name).tool_profile).tools():
+        if tool.name in allowed and tool.name not in stubs:
+            kinds.setdefault(tool.evidence_kind.value, []).append(tool.name)
+    return kinds
+
+
+def reachability(contexts: dict[str, CaseContext], profiles: list[str]) -> dict[str, Any]:
+    """Which required kinds each (case, profile) can produce on this backend.
+
+    A required kind with no producing tool can never be cited, so that case can
+    never reach closure 1. A profile's ceiling is the share of its cases with no
+    such kind; below the Stage 1b closure floor the profile cannot pass the gate
+    whatever the model does, and the experiment must not start.
+    """
+    floor = STAGE1B_THRESHOLDS["required_evidence_closure_min"]
+    matrix: list[dict[str, Any]] = []
+    by_profile: dict[str, Any] = {}
+    for profile in profiles:
+        blocked: dict[str, list[str]] = {}
+        for key, ctx in sorted(contexts.items()):
+            producible = producible_kinds(profile, ctx.backend)
+            required = sorted(
+                {str(item["kind"]) for item in ctx.case.get("required_evidence") or []}
+            )
+            unreachable = [kind for kind in required if not producible.get(kind)]
+            if unreachable:
+                blocked[key] = unreachable
+            matrix.append(
+                {
+                    "case_key": key,
+                    "profile": profile,
+                    "required": required,
+                    "producible": {kind: sorted(producible.get(kind, ())) for kind in required},
+                    "unreachable": unreachable,
+                }
+            )
+        total = len(contexts)
+        by_profile[profile] = {
+            "ceiling": (total - len(blocked)) / total if total else None,
+            "cases": total,
+            "blocked_cases": len(blocked),
+            "unreachable_required_kinds": blocked,
+        }
+    unreachable_profiles = sorted(
+        profile
+        for profile, entry in by_profile.items()
+        if entry["ceiling"] is not None and entry["ceiling"] < floor - GATE_EPSILON
+    )
+    return {
+        "threshold": floor,
+        "status": "UNREACHABLE" if unreachable_profiles else "ok",
+        "unreachable_profiles": unreachable_profiles,
+        "profiles": by_profile,
+        "matrix": matrix,
+    }
+
+
+def _unreachable_detail(reach: dict[str, Any]) -> str:
+    return "; ".join(
+        f"{profile} {entry['unreachable_required_kinds']}"
+        for profile, entry in reach["profiles"].items()
+        if entry["blocked_cases"]
+    )
+
+
 def verify_case_manifest(case_manifest_path: Path) -> str:
     """Return the case manifest sha256; refuse to run if the frozen hash differs."""
     digest = sha256_file(case_manifest_path)
@@ -513,6 +606,7 @@ def experiment_manifest(
     reps: int,
     membership: dict[str, list[str]],
     overrides: dict[str, Any],
+    reach: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     manifest = build_manifest(
         experiment_id=EXPERIMENT_ID,
@@ -570,6 +664,8 @@ def experiment_manifest(
                 f"HTTP 400 is a scored run outcome; {sorted(FATAL_HTTP_STATUSES)} abort the experiment"
             ),
             "breaker_limits": dict(BREAKER_LIMITS),
+            # Required kinds each (case, profile) can produce on this backend.
+            "reachability": reach or {},
             "overrides": overrides,
             "run_plan": [item.as_dict() for item in plan],
             "started_at": _now(),
@@ -1200,15 +1296,35 @@ async def run_stage1(
     check = preflight(contexts)
     if not check["ok"]:
         raise ValueError("preflight failed: " + "; ".join(check["problems"]))
+    reach = reachability(contexts, resolved_profiles)
+    if reach["status"] == "UNREACHABLE":
+        # A required kind with no producing tool caps closure below the gate:
+        # the experiment could not answer its question, so it does not start.
+        message = (
+            f"UNREACHABLE: a required evidence kind has no producing tool for "
+            f"{reach['unreachable_profiles']} (closure ceiling below {reach['threshold']}); "
+            f"fix the tool set or the required kinds before running: {_unreachable_detail(reach)}"
+        )
+        log(message)
+        if not plan_only:
+            raise SystemExit(message)
     if plan_only:
         log(
             json.dumps(
-                {"preflight": check, "plan": [item.as_dict() for item in plan]},
+                {
+                    "preflight": check,
+                    "reachability": reach,
+                    "plan": [item.as_dict() for item in plan],
+                },
                 indent=2,
                 ensure_ascii=False,
             )
         )
-        return {"preflight": check, "plan": [item.as_dict() for item in plan]}
+        return {
+            "preflight": check,
+            "reachability": reach,
+            "plan": [item.as_dict() for item in plan],
+        }
 
     if not allow_dirty:
         dirty = dirty_paths()
@@ -1235,6 +1351,7 @@ async def run_stage1(
         reps=resolved_reps,
         membership=membership,
         overrides=overrides,
+        reach=reach,
     )
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -1524,6 +1641,7 @@ async def run_stage1(
             "overrides": overrides,
         },
         "run_counts": run_counts,
+        "reachability": reach,
         "duration": {
             "invocation_started_at": started_at,
             "finished_at": finished_at,

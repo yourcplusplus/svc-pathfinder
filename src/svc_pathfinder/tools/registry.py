@@ -30,7 +30,6 @@ from svc_pathfinder.tools.workload import (
     WlListPods,
 )
 
-
 RAW_TOOL_NAMES = frozenset(
     {
         "svc_get_service",
@@ -52,9 +51,7 @@ RAW_TOOL_NAMES = frozenset(
 )
 
 # Precomputed diagnostic conclusions; excluded from the Vanilla raw profile.
-PRECOMPUTED_TOOLS = frozenset(
-    {"svc_match_selector", "net_assess_dns", "net_evaluate_policy"}
-)
+PRECOMPUTED_TOOLS = frozenset({"svc_match_selector", "net_assess_dns", "net_evaluate_policy"})
 
 
 class ToolRegistry:
@@ -73,6 +70,22 @@ class ToolRegistry:
 
     def tools(self) -> list[DiagnosticTool]:
         return list(self._tools.values())
+
+    def fingerprints(self) -> list[dict]:
+        """What grading depends on: tool name, evidence kind, argument schema.
+
+        ``schemas`` is the LLM-facing view and carries no evidence kind, so two
+        tool sets that score differently can share a schema hash.
+        """
+        return [
+            {
+                "name": tool.name,
+                "evidence_kind": tool.evidence_kind.value,
+                "description": tool.description,
+                "parameters": tool.args_model.model_json_schema(),
+            }
+            for tool in self._tools.values()
+        ]
 
     def schemas(self, allowed: frozenset[str] | None = None) -> list[dict]:
         out = []

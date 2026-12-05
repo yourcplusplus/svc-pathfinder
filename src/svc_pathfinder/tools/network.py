@@ -48,13 +48,9 @@ def evaluate_ingress(
     if not selecting:
         return PolicyDecision("NO_POLICY", None, None, "no NetworkPolicy selects the backend pod")
 
-    ingress_policies = [
-        p for p in selecting if "Ingress" in (p.get("policyTypes") or ["Ingress"])
-    ]
+    ingress_policies = [p for p in selecting if "Ingress" in (p.get("policyTypes") or ["Ingress"])]
     if not ingress_policies:
-        return PolicyDecision(
-            "NO_POLICY", None, None, "selecting policies do not restrict ingress"
-        )
+        return PolicyDecision("NO_POLICY", None, None, "selecting policies do not restrict ingress")
 
     for policy in ingress_policies:
         rules = policy.get("ingress")
@@ -103,7 +99,8 @@ def _rule_allows(
     ports = rule.get("ports") or []
     if ports:
         port_ok = any(
-            int(p.get("port", -1)) == port and str(p.get("protocol", "TCP")).upper() == protocol.upper()
+            int(p.get("port", -1)) == port
+            and str(p.get("protocol", "TCP")).upper() == protocol.upper()
             for p in ports
         )
         if not port_ok:
@@ -204,9 +201,7 @@ class NetAssessDns(DiagnosticTool):
         tcp_result = str(tcp.get("result", "NO_DATA"))
         text = (logs or "").lower()
         markers = [m for m in _RESOLUTION_MARKERS if m in text]
-        resource = ResourceRef(
-            kind="DNSAssessment", namespace=args.namespace, name=args.host
-        )
+        resource = ResourceRef(kind="DNSAssessment", namespace=args.namespace, name=args.host)
         if tcp_result in {"NO_TOOL", "NO_DATA"}:
             # Without a connectivity observation the assessment would degrade to
             # NO_DNS_FAULT by default; report the missing capability instead.
@@ -276,7 +271,10 @@ class NetGetDnsConfig(DiagnosticTool):
     name = "net_get_dns_config"
     description = "Read a Pod/Deployment dnsPolicy and dnsConfig nameservers/searches/options."
     args_model = GetDnsConfigArgs
-    evidence_kind = EvidenceKind.POD_STATE
+    # A DNS configuration observation, not pod state: dnsPolicy and nameservers
+    # are the raw DNS evidence, and the only DNS evidence a profile without
+    # net_assess_dns can collect on a backend that has no DNS query tool.
+    evidence_kind = EvidenceKind.DNS
 
     def run(self, backend: DiagnosticBackend, args: GetDnsConfigArgs) -> ToolResult:
         cfg = backend.get_dns_config(args.namespace, args.name)
@@ -404,9 +402,7 @@ class NetEvaluatePolicy(DiagnosticTool):
                 summary=f"Pod {args.namespace}/{missing} not found; cannot evaluate policy",
                 source=backend.source,
                 timestamp=backend.timestamp,
-                resource=ResourceRef(
-                    kind="NetworkPolicy", namespace=args.namespace, name="*"
-                ),
+                resource=ResourceRef(kind="NetworkPolicy", namespace=args.namespace, name="*"),
                 error_code="NOT_FOUND",
             )
         policies = backend.get_network_policies(args.namespace)

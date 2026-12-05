@@ -25,6 +25,14 @@ from svc_pathfinder.eval.grader_v2 import (
     summarize_v2,
 )
 
+
+def _tool_registry_hash() -> str:
+    # Imported here: stage1 imports the runner, which this module sits next to.
+    from svc_pathfinder.eval.stage1 import tool_registry_hash
+
+    return tool_registry_hash("professional")
+
+
 DEFAULT_DATASET = Path("/home/haoliang26/projects/refs/Cloud-OpsBench-pilot")
 DEFAULT_RESULTS = Path("eval/results/pilot-v1.4")
 # Grader 2.0 wrote eval/replay/grader-v2/pilot-v1.4; 2.1 writes next to it.
@@ -196,6 +204,8 @@ def replay_v14(
         "case_manifest_sha256": _sha256(Path(case_manifest)),
         "grader_version": 2,
         "grader_revision": GRADER_REVISION,
+        # The replay re-executes today's tools; say which tool set that was.
+        "tool_registry_sha256": _tool_registry_hash(),
         "previous_replay": str(previous_dir) if previous else None,
         "runs": len(grades),
     }

@@ -30,6 +30,7 @@ from svc_pathfinder.tools.backends.fixture import FixtureBackend
 from svc_pathfinder.tools.contracts import (
     AssessDnsArgs,
     DnsLookupArgs,
+    GetDnsConfigArgs,
     GetEventsArgs,
     ListEndpointsArgs,
 )
@@ -132,8 +133,8 @@ def test_dns_assessment_still_decides_when_connectivity_is_observed():
     assert result.data["decision"] == "DNS_UNLIKELY"
 
 
-def _executor(backend, allowed: dict[str, set[str]]) -> ToolExecutor:
-    registry = build_registry("professional")
+def _executor(backend, allowed: dict[str, set[str]], profile: str = "professional") -> ToolExecutor:
+    registry = build_registry(profile)
     guard = ToolGuard(CapabilityRegistry(allowed), registry, incident_namespace="shop")
     budget = RunBudget(
         max_steps=8,
@@ -147,9 +148,9 @@ def _executor(backend, allowed: dict[str, set[str]]) -> ToolExecutor:
 
 @pytest.mark.asyncio
 async def test_unavailable_call_creates_no_evidence_but_an_empty_answer_does(tmp_path):
-    lookup = await _executor(
-        _snapshot(tmp_path), {"dns_network": {"net_dns_lookup"}}
-    ).execute("dns_network", "net_dns_lookup", LOOKUP.model_dump())
+    lookup = await _executor(_snapshot(tmp_path), {"dns_network": {"net_dns_lookup"}}).execute(
+        "dns_network", "net_dns_lookup", LOOKUP.model_dump()
+    )
     assert lookup.record.executed is True
     assert lookup.record.status == ToolStatus.UNAVAILABLE
     assert lookup.evidence is None
@@ -195,12 +196,22 @@ def test_unavailable_evidence_is_excluded_from_required_closure():
 def test_unavailable_ids_come_from_observations():
     observations = [
         ToolObservation(
-            call_index=1, agent="dns_network", tool="net_dns_lookup", arguments={},
-            status=ToolStatus.UNAVAILABLE, executed=True, evidence_ids=["ev-dns_network-001"],
+            call_index=1,
+            agent="dns_network",
+            tool="net_dns_lookup",
+            arguments={},
+            status=ToolStatus.UNAVAILABLE,
+            executed=True,
+            evidence_ids=["ev-dns_network-001"],
         ),
         ToolObservation(
-            call_index=2, agent="dns_network", tool="net_get_dns_config", arguments={},
-            status=ToolStatus.NO_DATA, executed=True, evidence_ids=["ev-dns_network-002"],
+            call_index=2,
+            agent="dns_network",
+            tool="net_get_dns_config",
+            arguments={},
+            status=ToolStatus.NO_DATA,
+            executed=True,
+            evidence_ids=["ev-dns_network-002"],
         ),
     ]
     assert unavailable_evidence_ids(observations) == {"ev-dns_network-001"}
@@ -224,3 +235,44 @@ def test_replay_relabels_calls_that_are_unavailable_today(tmp_path):
     assert observations[0].executed is True
     assert observations[0].output_text == ""
     assert unavailable_evidence_ids(observations) == {"ev-dns_network-001"}
+
+
+@pytest.mark.asyncio
+async def test_dns_config_is_dns_evidence_in_the_raw_and_the_professional_registry():
+    """dnsPolicy and nameservers are a DNS observation, not pod state.
+
+    They are the only DNS evidence a profile without net_assess_dns can collect
+    on a backend that has no DNS query tool, so a DNS case stays reachable for
+    the Vanilla baseline.
+    """
+    backend = FixtureBackend(FIXTURES / "dev" / "dns_misconfig")
+    args = GetDnsConfigArgs(namespace="shop", name="api-1")
+    for profile, agent in (("raw", "vanilla_agent"), ("professional", "dns_network")):
+        call = await _executor(backend, {agent: {"net_get_dns_config"}}, profile).execute(
+            agent, "net_get_dns_config", args.model_dump()
+        )
+        assert call.record.status == ToolStatus.SUCCESS
+        assert call.evidence is not None
+        assert call.evidence.kind == EvidenceKind.DNS
+        assert "nameservers=['10.255.10.254']" in call.evidence.summary
+
+
+@pytest.mark.asyncio
+async def test_no_explicit_dns_config_is_an_observation_not_a_missing_capability(tmp_path):
+    call = await _executor(_snapshot(tmp_path), {"vanilla_agent": {"net_get_dns_config"}}).execute(
+        "vanilla_agent",
+        "net_get_dns_config",
+        GetDnsConfigArgs(namespace="shop", name="payments-1").model_dump(),
+    )
+    # The query ran and found no dnsConfig override: NO_DATA, still DNS evidence.
+    assert call.record.status == ToolStatus.NO_DATA
+    assert call.evidence is not None
+    assert call.evidence.kind == EvidenceKind.DNS
+
+
+def test_snapshot_backend_declares_the_tools_it_cannot_answer(tmp_path):
+    backend = _snapshot(tmp_path)
+    assert backend.unsupported_tools() == {"net_dns_lookup", "wl_get_events"}
+    lookup = NetDnsLookup().run(backend, LOOKUP)
+    events = WlGetEvents().run(backend, GetEventsArgs(namespace="shop", kind="Pod", name="x"))
+    assert {lookup.status, events.status} == {ToolStatus.UNAVAILABLE}

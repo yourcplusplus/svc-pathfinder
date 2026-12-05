@@ -76,7 +76,9 @@ class CloudOpsBenchBackend:
     def _lookup(self, tool: str, args: dict[str, Any]) -> Any | None:
         return self._index.get((tool, json.dumps(args, sort_keys=True, ensure_ascii=False)))
 
-    def _resources(self, resource_type: str, namespace: str, name: str = "", **flags: Any) -> Any | None:
+    def _resources(
+        self, resource_type: str, namespace: str, name: str = "", **flags: Any
+    ) -> Any | None:
         aliases = {
             "service": ["services", "service", "svc"],
             "services": ["services", "service", "svc"],
@@ -259,7 +261,7 @@ class CloudOpsBenchBackend:
             labels = _parse_labels(labels_match.group(1))
         # Multi-line Labels block continuation.
         if labels_match:
-            tail = raw[labels_match.end():].splitlines()
+            tail = raw[labels_match.end() :].splitlines()
             for line in tail[1:]:
                 if not line.startswith(" " * 18):
                     break
@@ -286,6 +288,14 @@ class CloudOpsBenchBackend:
         # The snapshot has no Events output, so "no events" cannot be told apart
         # from "not collected": report the capability as unavailable.
         return None
+
+    # Tools this snapshot can never answer: it has no Events output and no DNS
+    # query tool. Both report UNAVAILABLE and produce no Evidence, so a required
+    # evidence kind that only they produce cannot be closed on this backend.
+    UNSUPPORTED_TOOLS = frozenset({"net_dns_lookup", "wl_get_events"})
+
+    def unsupported_tools(self) -> frozenset[str]:
+        return self.UNSUPPORTED_TOOLS
 
     def get_logs(
         self,

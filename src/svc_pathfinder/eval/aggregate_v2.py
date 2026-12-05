@@ -652,6 +652,31 @@ def render_stage1_md(summary: dict[str, Any]) -> str:
     lines += _gate_table(gate)
     lines += ["", f"**Verdict: {_verdict(gate)}**"]
     lines += [f"- {note}" for note in gate.get("notes") or []]
+    limits = gate.get("thresholds") or STAGE1B_THRESHOLDS
+    floor = limits["required_evidence_closure_min"]
+    blocked = [
+        (profile, entry)
+        for profile, entry in ((summary.get("reachability") or {}).get("profiles") or {}).items()
+        if entry.get("ceiling") is not None and entry["ceiling"] < floor - GATE_EPSILON
+    ]
+    if blocked:
+        lines += [
+            "",
+            (
+                "**Structural limit on this backend** — these profiles cannot reach the closure "
+                "floor whatever the model does. A required kind with no producing tool can never "
+                "be cited:"
+            ),
+        ]
+        for profile, entry in blocked:
+            kinds = sorted(
+                {kind for kinds in entry["unreachable_required_kinds"].values() for kind in kinds}
+            )
+            cases = ", ".join(entry["unreachable_required_kinds"])
+            lines.append(
+                f"- `{profile}`: ceiling {_fmt(entry['ceiling'], 4)} < {floor} "
+                f"({entry['blocked_cases']}/{entry['cases']} case(s) blocked by {', '.join(kinds)}: {cases})"
+            )
 
     infra = aggregate.get("infra") or {}
     sensitivity = (aggregate.get("sensitivity") or {}).get("infra_as_failure")

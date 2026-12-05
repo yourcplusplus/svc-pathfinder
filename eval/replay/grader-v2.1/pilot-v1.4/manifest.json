@@ -5,6 +5,7 @@
   "case_manifest_sha256": "a19e47c30f140de99dbeeedb7961191c1f11d13d0282f64feb64c82e0ec83da8",
   "grader_version": 2,
   "grader_revision": "2.1",
+  "tool_registry_sha256": "8bb5224b6ea9a2125264ba1c67abc873641be94d15a6fca23cc91259ebef289f",
   "previous_replay": "eval/replay/grader-v2/pilot-v1.4",
   "runs": 24
 }

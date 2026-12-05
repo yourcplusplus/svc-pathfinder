@@ -5,6 +5,7 @@ from pathlib import Path
 import pytest
 
 from svc_pathfinder.eval.replay_v14 import FrozenReplayError, replay_v14
+from svc_pathfinder.eval.stage1 import tool_registry_hash
 
 
 def _sha256(path: Path) -> str:
@@ -81,6 +82,8 @@ def test_replay_only_excludes_unavailable_evidence_and_is_not_a_new_baseline(tmp
     manifest = json.loads((out / "manifest.json").read_text())
     assert manifest["grader_revision"] == "2.1"
     assert manifest["previous_replay"] == "eval/replay/grader-v2/pilot-v1.4"
+    # The replay re-executes today's tools: the manifest names that tool set.
+    assert manifest["tool_registry_sha256"] == tool_registry_hash("professional")
 
 
 def test_excluded_evidence_is_the_missing_capability_of_a_tool(tmp_path):

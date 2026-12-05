@@ -21,7 +21,9 @@ from svc_pathfinder.eval.badcase import BadcaseRegistry
 from svc_pathfinder.eval.manifest import sha256_file
 from svc_pathfinder.llm import LLMHTTPError, LLMTimeoutError
 from svc_pathfinder.runtime.loop import LLMResponse, LLMToolCall, ScriptedLLM
+from svc_pathfinder.runtime.schema import EvidenceKind
 from svc_pathfinder.tools.backends.fixture import FixtureBackend
+from svc_pathfinder.tools.network import NetGetDnsConfig
 
 FIXTURES = Path(svc_pathfinder.__file__).parent / "fixtures" / "dev"
 PROFILES = ("vanilla", "enhanced_single", "full_multi")
@@ -426,6 +428,120 @@ def test_dirty_paths_lists_changed_files_under_the_guarded_paths():
     dirty = stage1.dirty_paths()
     assert isinstance(dirty, list)
     assert all(not name.startswith(("eval/results", "docs")) for name in dirty)
+
+
+# ── reachability: required kinds against what a profile can produce ───────────
+
+
+class _SnapshotLikeBackend(FixtureBackend):
+    """The fixture backend, declaring what a Cloud-OpsBench snapshot cannot answer."""
+
+    def unsupported_tools(self):
+        return frozenset({"net_dns_lookup", "wl_get_events"})
+
+
+def _context(backend, required: list[str], key: str = "H6") -> stage1.CaseContext:
+    case = {
+        "id": key,
+        "case_id": f"test/service/{key}",
+        "required_evidence": [{"kind": k} for k in required],
+    }
+    return stage1.CaseContext(
+        case=case,
+        task=None,
+        backend=backend,
+        service_ports=[80],
+        label=None,
+        label_sha256=None,
+        metadata_sha256=None,
+    )
+
+
+DNS_CASE = ["connectivity", "dns", "log", "pod_state"]
+
+
+def test_a_dns_case_is_reachable_for_every_profile_including_vanilla():
+    backend = _SnapshotLikeBackend(FIXTURES / "selector_mismatch")
+    reach = stage1.reachability({"H6": _context(backend, DNS_CASE)}, list(PROFILES))
+
+    assert reach["status"] == "ok"
+    assert reach["threshold"] == 0.95
+    assert {p: e["ceiling"] for p, e in reach["profiles"].items()} == {p: 1.0 for p in PROFILES}
+    matrix = {entry["profile"]: entry for entry in reach["matrix"]}
+    # dns comes from the DNS configuration observation; the NO_TOOL lookup is no producer.
+    assert matrix["vanilla"]["producible"]["dns"] == ["net_get_dns_config"]
+    assert matrix["enhanced_single"]["producible"]["dns"] == [
+        "net_assess_dns",
+        "net_get_dns_config",
+    ]
+    assert matrix["vanilla"]["producible"]["pod_state"] == [
+        "svc_list_pods",
+        "wl_check_readiness",
+        "wl_get_pod",
+        "wl_list_pods",
+    ]
+    assert all(entry["unreachable"] == [] for entry in reach["matrix"])
+
+
+def test_reachability_catches_the_gap_the_old_dns_config_kind_left_for_vanilla(monkeypatch):
+    # Before net_get_dns_config carried DNS evidence, only the professional
+    # net_assess_dns could produce it: the raw profile could never close a DNS case.
+    monkeypatch.setattr(NetGetDnsConfig, "evidence_kind", EvidenceKind.POD_STATE)
+    backend = _SnapshotLikeBackend(FIXTURES / "selector_mismatch")
+    contexts = {
+        **{
+            f"H{index}": _context(backend, ["service_config", "endpoint_state", "log"], f"H{index}")
+            for index in (1, 2, 3, 4, 5)
+        },
+        "H6": _context(backend, DNS_CASE),
+    }
+    reach = stage1.reachability(contexts, list(PROFILES))
+
+    assert reach["status"] == "UNREACHABLE"
+    assert reach["unreachable_profiles"] == ["vanilla"]
+    vanilla = reach["profiles"]["vanilla"]
+    assert vanilla["ceiling"] == 5 / 6  # one DNS case in six; on the Coverage Set it is 5/8
+    assert vanilla["unreachable_required_kinds"] == {"H6": ["dns"]}
+    assert reach["profiles"]["enhanced_single"]["ceiling"] == 1.0
+    assert "vanilla {'H6': ['dns']}" in stage1._unreachable_detail(reach)
+
+
+def test_reachability_counts_one_blocked_case_out_of_eight_as_below_the_gate():
+    backend = _SnapshotLikeBackend(FIXTURES / "selector_mismatch")
+    plain = ["service_config", "endpoint_state", "log"]
+    contexts = {
+        f"H{index}": _context(backend, plain + (["event"] if index == 6 else []), f"H{index}")
+        for index in range(1, 9)
+    }
+    reach = stage1.reachability(contexts, ["vanilla"])
+
+    # wl_get_events is a stub on this backend: the event kind cannot be cited.
+    assert reach["profiles"]["vanilla"]["ceiling"] == 7 / 8
+    assert reach["unreachable_profiles"] == ["vanilla"]
+
+
+def test_a_backend_that_declares_nothing_has_no_unsupported_tools():
+    assert stage1.unsupported_tools(FixtureBackend(FIXTURES / "selector_mismatch")) == frozenset()
+    assert stage1.producible_kinds("vanilla", FixtureBackend(FIXTURES / "selector_mismatch"))[
+        "event"
+    ] == ["wl_get_events"]
+
+
+def test_specialist_allowlists_together_cover_the_profile_registry():
+    for profile, tool_profile in (
+        ("vanilla", "raw"),
+        ("enhanced_single", "professional"),
+        ("full_multi", "professional"),
+    ):
+        allowed = set().union(*(spec.allowed_tools for spec in stage1.profile_specs(profile)))
+        registry = stage1.build_tool_registry(tool_profile)
+        assert allowed <= registry.names()
+        # Nothing in the registry is outside every agent's reach.
+        assert {
+            name
+            for name in registry.names()
+            if any(name in spec.allowed_tools for spec in stage1.profile_specs(profile))
+        } == registry.names()
 
 
 # ── execution ─────────────────────────────────────────────────────────────────
@@ -1117,3 +1233,57 @@ def test_breaker_counts_consecutive_failures_per_cause_and_resets_on_a_graded_ru
     assert breaker.note("model_protocol_error") == "2 consecutive runs model_protocol_error"
     assert breaker.note("fatal") == "fatal failure"
     assert stage1.CircuitBreaker().note("unknown-state") is None
+
+
+@pytest.mark.asyncio
+async def test_stage1_refuses_to_run_a_design_whose_required_kinds_no_tool_can_produce(
+    workspace, monkeypatch
+):
+    harness = Harness(monkeypatch)
+    monkeypatch.setattr(
+        stage1,
+        "build_backend",
+        lambda root, case_id: _SnapshotLikeBackend(FIXTURES / "selector_mismatch"),
+    )
+    unreachable_case = {**CASE, "required_evidence": [{"kind": "event"}]}
+    workspace.cases.write_text(
+        json.dumps(
+            {
+                "version": "test-set",
+                "frozen": True,
+                "dataset": {"repo": "test", "commit": "test", "root": str(workspace.dataset)},
+                "cases": [unreachable_case],
+            }
+        )
+    )
+    (workspace.cases.parent / "cases.sha256").write_text(
+        f"{sha256_file(workspace.cases)}  cases.json\n"
+    )
+
+    # Plan-only reports it; a real run does not start.
+    planned = await stage1.run_stage1(
+        dataset_root=workspace.dataset,
+        case_manifest_path=workspace.cases,
+        stage_config_path=workspace.stage,
+        out_dir=workspace.out,
+        plan_only=True,
+        log=lambda _message: None,
+    )
+    assert planned["reachability"]["status"] == "UNREACHABLE"
+    assert planned["reachability"]["unreachable_profiles"] == sorted(PROFILES)
+
+    with pytest.raises(
+        SystemExit,
+        match=r"UNREACHABLE.*\['enhanced_single', 'full_multi', 'vanilla'\].*\{'T1': \['event'\]\}",
+    ):
+        await _run(workspace)
+    assert harness.calls == []
+    assert not workspace.out.exists()
+
+
+def test_tool_registry_hash_covers_the_evidence_kinds_grading_depends_on(monkeypatch):
+    before = stage1.tool_registry_hash("professional")
+    monkeypatch.setattr(NetGetDnsConfig, "evidence_kind", EvidenceKind.POD_STATE)
+    after = stage1.tool_registry_hash("professional")
+    assert before != after
+    assert stage1.tool_registry_hash("raw") != stage1.tool_registry_hash("professional")

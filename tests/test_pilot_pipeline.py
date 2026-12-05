@@ -35,14 +35,14 @@ def _case(case_key: str) -> dict:
 
 
 def _task(case: dict) -> SpecialistTask:
-    metadata = json.loads(
-        (DATASET / "benchmark" / case["case_id"] / "metadata.json").read_text()
-    )
+    metadata = json.loads((DATASET / "benchmark" / case["case_id"] / "metadata.json").read_text())
     return SpecialistTask(
         incident_id=case["case_id"],
         namespace=metadata.get("namespace", case["namespace"]),
         symptom=metadata.get("query", case["query"]),
-        target=ResourceRef(kind="Service", namespace=case["namespace"], name=case["target_service"]),
+        target=ResourceRef(
+            kind="Service", namespace=case["namespace"], name=case["target_service"]
+        ),
         handoff=HandoffPacket(
             objective=metadata.get("query", case["query"]),
             context_digest=f"objective: {metadata.get('query', case['query'])}",
@@ -134,6 +134,14 @@ def _backend_log_only(ns: str, svc: str) -> list[LLMResponse]:
     ]
 
 
+def _backend_pod_state(ns: str) -> list[LLMResponse]:
+    """Pod state is the backend specialist's evidence; the DNS agent has no tool for it."""
+    return [
+        LLMResponse(tool_calls=[_call("wl_list_pods", namespace=ns)]),
+        _no_findings(),
+    ]
+
+
 def _dns(ns: str, svc: str, port: int) -> list[LLMResponse]:
     return [
         LLMResponse(
@@ -183,7 +191,7 @@ def _responses(kind: str, ns: str, svc: str) -> list[LLMResponse]:
     if kind == "protocol":
         return _service_protocol(ns, svc) + _backend_log_only(ns, svc)
     if kind == "dns":
-        return [_no_findings(), _no_findings()] + _dns(ns, svc, 15680)
+        return [_no_findings()] + _backend_pod_state(ns) + _dns(ns, svc, 15680)
     raise ValueError(kind)
 
 
@@ -192,9 +200,7 @@ def _responses(kind: str, ns: str, svc: str) -> list[LLMResponse]:
 async def test_pipeline_on_real_snapshot(case_key):
     case = _case(case_key)
     (ns, svc), kind = SCRIPTS[case_key]
-    backend = CloudOpsBenchBackend(
-        DATASET / "benchmark" / case["case_id"], case["case_id"]
-    )
+    backend = CloudOpsBenchBackend(DATASET / "benchmark" / case["case_id"], case["case_id"])
     llm = ScriptedLLM(_responses(kind, ns, svc))
     kinds = {EvidenceKind(item["kind"]) for item in case["required_evidence"]}
     coordinator = Coordinator(
