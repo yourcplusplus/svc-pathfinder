@@ -339,8 +339,21 @@ class CloudOpsBenchBackend:
             "downstream": downstream,
         }
 
+    def _workload_name(self, name: str) -> str:
+        """The workload a snapshot keys its YAML (and dnsPolicy) by.
+
+        Agents sometimes pass the pod they listed (``demo-abc-1``); the snapshot
+        stores the Deployment, Service and its dnsPolicy under the workload name.
+        """
+        if self._app_docs(name):
+            return name
+        parts = name.rsplit("-", 2)
+        if len(parts) == 3 and self._app_docs(parts[0]):
+            return parts[0]
+        return name
+
     def get_dns_config(self, namespace: str, name: str) -> dict[str, Any]:
-        for doc in self._app_docs(name):
+        for doc in self._app_docs(self._workload_name(name)):
             spec = (doc.get("spec") or {}).get("template", {}).get("spec", {})
             if "dnsPolicy" in spec or "dnsConfig" in spec:
                 return {
@@ -351,7 +364,7 @@ class CloudOpsBenchBackend:
 
     def get_dns_logs(self, namespace: str, query_name: str, since_seconds: int = 900) -> str:
         # Reuse the service error logs; DNS cases surface resolution errors there.
-        service = _normalize_service_name(query_name, namespace)
+        service = self._workload_name(_normalize_service_name(query_name, namespace))
         raw = self._lookup("GetErrorLogs", {"namespace": namespace, "service_name": service})
         if isinstance(raw, dict):
             return "\n".join(str(v) for v in raw.values())
@@ -377,9 +390,12 @@ class CloudOpsBenchBackend:
         if not isinstance(raw, str):
             return {"from": from_pod, "host": host, "port": port, "result": "NO_TOOL"}
         lowered = raw.lower()
-        if "connection failed" in lowered or "failed" in lowered and "success" not in lowered:
+        # The snapshot reports "Connection Succeeded" / "... open"; both mean the
+        # probe reached the target. Only the word "failed" means it did not.
+        connected = "success" in lowered or "succeed" in lowered or "connected" in lowered
+        if "connection failed" in lowered or ("failed" in lowered and not connected):
             result = "failed"
-        elif "success" in lowered or "connected" in lowered:
+        elif connected:
             result = "connected"
         else:
             result = "unknown"

@@ -1,0 +1,32 @@
+{
+  "badcase_id": "BC-009",
+  "signature": "trainticket/service/20|enhanced_single|agent_loop|DOMAIN_FORBIDDEN_CONCLUSION|none|success",
+  "case_id": "trainticket/service/20",
+  "profile": "enhanced_single",
+  "failure_stage": "agent_loop",
+  "failure_class": "DOMAIN_FORBIDDEN_CONCLUSION",
+  "error_code": null,
+  "top_tool_status": "SUCCESS",
+  "status": "REPRODUCED",
+  "category": "evidence",
+  "symptom": "On the DNS cases the professional-tool profiles concluded ENDPOINTS_NOT_READY (a forbidden conclusion) although an explicit dnsPolicy=None override and resolution failures in the logs were present",
+  "root_cause": "net_assess_dns combined dnsPolicy, TCP and logs in the wrong order: it only read resolution log markers when a DNS override and a failed TCP probe were both present, and it read TCP results of unknown/NO_DATA as 'no DNS fault'. Two adapter defects fed it: a pod name was not resolved to its workload, so dnsPolicy and error logs came back empty; and 'Connection Succeeded' was parsed as an unknown TCP result.",
+  "expected_behavior": "Resolution failures in the logs are DNS evidence regardless of override or probe result; an explicit DNS override plus resolution markers is DNS_MISCONFIGURED; a missing TCP observation yields UNAVAILABLE, never NO_DNS_FAULT; a pod name resolves to its workload for dnsPolicy and logs; 'Connection Succeeded' reads as connected.",
+  "source_type": "stage1_run",
+  "source_run_refs": [
+    "eval/results/stage1-v2.2/runs/enhanced_single-h6-r1",
+    "eval/results/stage1-v2.2/runs/enhanced_single-h8-r1",
+    "eval/results/stage1-v2.2/runs/full_multi-h6-r2",
+    "eval/results/stage1-v2.2/runs/full_multi-h6-r3",
+    "eval/results/stage1-v2.2/runs/full_multi-h8-r2"
+  ],
+  "occurrence_count": 5,
+  "fix_commit": null,
+  "regression_test": null,
+  "regression_kind": null,
+  "promoted_target": null,
+  "test_evidence": null,
+  "review_notes": null,
+  "created_at": "2026-12-05T04:46:34.989562+00:00",
+  "last_seen": "2026-12-05T04:46:34.989574+00:00"
+}

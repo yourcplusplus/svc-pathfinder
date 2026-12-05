@@ -1,0 +1,32 @@
+{
+  "badcase_id": "BC-009",
+  "signature": "trainticket/service/20|enhanced_single|agent_loop|DOMAIN_FORBIDDEN_CONCLUSION|none|success",
+  "case_id": "trainticket/service/20",
+  "profile": "enhanced_single",
+  "failure_stage": "agent_loop",
+  "failure_class": "DOMAIN_FORBIDDEN_CONCLUSION",
+  "error_code": null,
+  "top_tool_status": "SUCCESS",
+  "status": "CAPTURED",
+  "category": null,
+  "symptom": "On the DNS cases the professional-tool profiles concluded ENDPOINTS_NOT_READY (a forbidden conclusion) although an explicit dnsPolicy=None override and resolution failures in the logs were present",
+  "root_cause": null,
+  "expected_behavior": null,
+  "source_type": "stage1_run",
+  "source_run_refs": [
+    "eval/results/stage1-v2.2/runs/enhanced_single-h6-r1",
+    "eval/results/stage1-v2.2/runs/enhanced_single-h8-r1",
+    "eval/results/stage1-v2.2/runs/full_multi-h6-r2",
+    "eval/results/stage1-v2.2/runs/full_multi-h6-r3",
+    "eval/results/stage1-v2.2/runs/full_multi-h8-r2"
+  ],
+  "occurrence_count": 5,
+  "fix_commit": null,
+  "regression_test": null,
+  "regression_kind": null,
+  "promoted_target": null,
+  "test_evidence": null,
+  "review_notes": null,
+  "created_at": "2026-12-05T04:46:34.989562+00:00",
+  "last_seen": "2026-12-05T04:46:34.989574+00:00"
+}

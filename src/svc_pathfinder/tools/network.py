@@ -195,21 +195,47 @@ class NetAssessDns(DiagnosticTool):
     def run(self, backend: DiagnosticBackend, args: AssessDnsArgs) -> ToolResult:
         cfg = backend.get_dns_config(args.namespace, args.workload)
         tcp = backend.check_tcp(args.namespace, args.from_pod, args.host, args.port)
-        logs = backend.get_dns_logs(args.namespace, args.host)
         dns_policy = cfg.get("dnsPolicy")
         nameservers = (cfg.get("dnsConfig") or {}).get("nameservers") or []
         tcp_result = str(tcp.get("result", "NO_DATA"))
-        text = (logs or "").lower()
+        # Resolution failures can sit in the logs of the host being resolved or of
+        # the workload that failed to resolve it; either is DNS evidence.
+        text = "\n".join(
+            part
+            for part in (
+                backend.get_dns_logs(args.namespace, args.host),
+                backend.get_dns_logs(args.namespace, args.workload),
+            )
+            if part
+        ).lower()
         markers = [m for m in _RESOLUTION_MARKERS if m in text]
         resource = ResourceRef(kind="DNSAssessment", namespace=args.namespace, name=args.host)
-        if tcp_result in {"NO_TOOL", "NO_DATA"}:
-            # Without a connectivity observation the assessment would degrade to
-            # NO_DNS_FAULT by default; report the missing capability instead.
+        override = dns_policy == "None" or bool(nameservers)
+        tcp_failed = tcp_result in {"failed", "timeout", "refused"}
+        tcp_observed = tcp_result in {"connected", "failed", "timeout", "refused"}
+
+        # Evidence first: resolution failures are DNS evidence whether or not the
+        # workload overrides cluster DNS, and whatever a debug-pod probe saw.
+        if markers and override:
+            decision = "DNS_MISCONFIGURED"
+            reason = (
+                f"dnsPolicy={dns_policy} nameservers={nameservers} replace cluster DNS; "
+                f"the logs contain {markers[:3]}"
+            )
+        elif markers:
+            decision = "DNS_SUSPECT"
+            reason = (
+                f"resolution failures in the logs ({markers[:3]}) without an explicit "
+                f"DNS override (dnsPolicy={dns_policy}, nameservers={nameservers or '<default>'})"
+            )
+        elif not tcp_observed:
+            # No connectivity observation and no resolution evidence: report the
+            # missing capability instead of reading the gap as "no DNS fault".
             return ToolResult(
                 status=ToolStatus.UNAVAILABLE,
                 summary=(
                     f"DNS assessment {args.workload} -> {args.host}: UNAVAILABLE; "
-                    f"TCP {args.host}:{args.port} has no data in this backend"
+                    f"TCP {args.host}:{args.port} has no usable observation ({tcp_result})"
                 ),
                 source=backend.source,
                 timestamp=backend.timestamp,
@@ -224,16 +250,7 @@ class NetAssessDns(DiagnosticTool):
                     "log_markers": markers,
                 },
             )
-        override = dns_policy == "None" or bool(nameservers)
-        tcp_failed = tcp_result in {"failed", "timeout", "refused"}
-
-        if override and tcp_failed and markers:
-            decision = "DNS_MISCONFIGURED"
-            reason = (
-                f"dnsPolicy={dns_policy} nameservers={nameservers} overrides cluster DNS; "
-                f"TCP {args.host}:{args.port} is {tcp_result}; logs contain {markers[:3]}"
-            )
-        elif override and tcp_failed:
+        elif tcp_failed and override:
             decision = "DNS_SUSPECT"
             reason = (
                 f"dnsPolicy={dns_policy} nameservers={nameservers} overrides cluster DNS and "

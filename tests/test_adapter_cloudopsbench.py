@@ -60,6 +60,14 @@ Debug Pod test results deployed on worker-01: Connection Failed
 Debug Pod test results deployed on worker-02: Connection Failed
 """
 
+# The snapshot's own wording for a reachable target.
+CONNECTIVITY_OK = """=== Service demo:8081 Connectivity test report ===
+Debug Pod test results deployed on worker-01: demo (10.1.0.5:8081) open
+Connection Succeeded
+Debug Pod test results deployed on worker-02: demo (10.1.0.5:8081) open
+Connection Succeeded
+"""
+
 
 def _backend(tmp_path) -> CloudOpsBenchBackend:
     tool_cache = {
@@ -69,6 +77,7 @@ def _backend(tmp_path) -> CloudOpsBenchBackend:
         'DescribeResource:{"resource_type":"pods","name":"demo-abc-1","namespace":"shop"}': DESCRIBE_POD,
         'GetResources:{"resource_type":"endpoints","name":"demo","namespace":"shop"}': ENDPOINTS_TABLE,
         'CheckServiceConnectivity:{"namespace":"shop","service_name":"demo","port":3550}': CONNECTIVITY,
+        'CheckServiceConnectivity:{"namespace":"shop","service_name":"demo","port":8081}': CONNECTIVITY_OK,
         'GetErrorLogs:{"namespace":"shop","service_name":"demo"}': {"app": "ERROR connection refused"},
         'GetServiceDependencies:{"service_name":"demo"}': (
             "[Service]: demo\n[Upstream (Called By)]: checkout\n[Downstream (Calls)]: \n"
@@ -135,3 +144,17 @@ def test_adapter_parses_dependencies_and_logs(tmp_path):
     assert deps["upstream"] == ["checkout"]
     logs = backend.get_logs("shop", "demo-abc-1")
     assert "connection refused" in logs
+
+
+def test_adapter_reads_connection_succeeded_as_connected(tmp_path):
+    """The snapshot says "Connection Succeeded"; that is not an unknown result."""
+    backend = _backend(tmp_path)
+    tcp = backend.check_tcp("shop", "other-xyz-2", "demo", 8081)
+    assert tcp["result"] == "connected"
+
+
+def test_adapter_resolves_a_pod_to_its_workload(tmp_path):
+    """Agents pass the pod they listed; dnsPolicy and logs are keyed by workload."""
+    backend = _backend(tmp_path)
+    assert backend.get_dns_config("shop", "demo-abc-1")["dnsPolicy"] == "None"
+    assert "connection refused" in backend.get_dns_logs("shop", "demo-abc-1")
