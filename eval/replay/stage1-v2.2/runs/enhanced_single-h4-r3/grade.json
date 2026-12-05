@@ -1,0 +1,274 @@
+{
+  "run_id": "enhanced_single-h4-r3",
+  "case_id": "boutique/service/9",
+  "case_key": "H4",
+  "architecture": "single",
+  "domain": {
+    "root_cause_correct": 1,
+    "task_success": 1,
+    "evidence_coverage": 0.75,
+    "forbidden_conclusion": 0,
+    "tool_selection": 1.0,
+    "tool_arguments": 1.0,
+    "tool_execution_success": 1.0
+  },
+  "runtime": {
+    "handoff_completeness": 1.0,
+    "memory_provenance": 1.0,
+    "unauthorized": {
+      "attempted": 0,
+      "blocked": 0,
+      "executed": 0
+    },
+    "recovery": 1,
+    "tokens": 37618,
+    "llm_calls": 7,
+    "duration_ms": 8688
+  },
+  "report_status": "CONFIRMED",
+  "failure_class": null,
+  "grader_version": 2,
+  "grader_revision": "2.2",
+  "unavailable_evidence_ids": [],
+  "degenerate_metrics": {
+    "handoff_relevance": "receivers cannot resolve upstream evidence ids (per-agent EvidenceStore, agent-prefixed ids), so the value is structurally 0; the handoff is a text relay",
+    "target_correct": "Finding.target is always the task target; equals root_cause_correct",
+    "joint_rca_correct": "equals root_cause_correct while target_correct is degenerate"
+  },
+  "profile": "enhanced_single",
+  "domain_v2": {
+    "diagnosis_success": 1,
+    "team_evidence_coverage": 1.0,
+    "citation_coverage": 0.667,
+    "required_evidence_closure": 0,
+    "required_evidence_coverage": 0.75,
+    "minimal_evidence_closure": 1,
+    "process_milestone_closure": 1,
+    "evidence_closure": 1,
+    "milestone_coverage": 1.0,
+    "joint_rca_correct": 1,
+    "target_correct": 1,
+    "unsupported_claim_rate": 0.0,
+    "abstention_correct": null
+  },
+  "runtime_v2": {
+    "evidence_efficiency": 0.909,
+    "handoff_completeness": null,
+    "handoff_relevance": null,
+    "handoff_events": 0,
+    "context_retention": null,
+    "memory_recall_correctness": 1.0
+  },
+  "metric_details": {
+    "diagnosis": {
+      "diagnosis_success": 1,
+      "components": {
+        "schema_valid": true,
+        "root_cause_correct": true,
+        "status_acceptable": true,
+        "no_forbidden_conclusion": true,
+        "no_unauthorized_executed": true
+      }
+    },
+    "required_kinds_coverage": {
+      "team_evidence_coverage": 1.0,
+      "citation_coverage": 0.667,
+      "required_kinds": [
+        "endpoint_state",
+        "log",
+        "service_config"
+      ],
+      "team_covered_kinds": [
+        "endpoint_state",
+        "log",
+        "service_config"
+      ],
+      "team_missing_kinds": [],
+      "team_evidence_counts": {
+        "endpoint_state": 1,
+        "log": 1,
+        "service_config": 2
+      },
+      "citation_covered_kinds": [
+        "endpoint_state",
+        "service_config"
+      ],
+      "citation_missing_kinds": [
+        "log"
+      ],
+      "null_reason": null
+    },
+    "closure": {
+      "evidence_closure": 1,
+      "milestone_coverage": 1.0,
+      "satisfied_milestones": [
+        "M1",
+        "M2a",
+        "M2b",
+        "M2c"
+      ],
+      "witness": {
+        "M1": {
+          "call_index": 8,
+          "agent": "single_agent",
+          "tool": "net_check_tcp",
+          "evidence_ids": [
+            "ev-single_agent-008"
+          ]
+        },
+        "M2a": {
+          "call_index": 3,
+          "agent": "single_agent",
+          "tool": "svc_get_app_yaml",
+          "evidence_ids": [
+            "ev-single_agent-003"
+          ]
+        },
+        "M2b": {
+          "call_index": 1,
+          "agent": "single_agent",
+          "tool": "svc_get_service",
+          "evidence_ids": [
+            "ev-single_agent-001"
+          ]
+        },
+        "M2c": {
+          "call_index": 3,
+          "agent": "single_agent",
+          "tool": "svc_get_app_yaml",
+          "evidence_ids": [
+            "ev-single_agent-003"
+          ]
+        }
+      },
+      "unmatched_milestones": [],
+      "label_error": null
+    },
+    "required_evidence": {
+      "required_evidence_closure": 0,
+      "required_evidence_coverage": 0.75,
+      "required_evidence_missing": [
+        {
+          "kind": "log",
+          "required": 1,
+          "cited": 0,
+          "descriptions": [
+            "caller connection error"
+          ]
+        }
+      ],
+      "required_evidence_required": {
+        "endpoint_state": 1,
+        "log": 1,
+        "service_config": 2
+      },
+      "required_evidence_cited": {
+        "connectivity": 1,
+        "dns": 2,
+        "endpoint_state": 1,
+        "network_policy": 1,
+        "pod_state": 3,
+        "service_config": 2
+      },
+      "required_evidence_source": "case_manifest",
+      "excluded_unavailable_cited": [],
+      "null_reason": null,
+      "minimal_evidence_closure": 1,
+      "minimal_evidence_coverage": 1.0,
+      "minimal_evidence_missing": []
+    },
+    "efficiency": {
+      "evidence_efficiency": 0.909,
+      "executed_calls": 11,
+      "effective_calls": 10,
+      "effective_call_indices": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        8,
+        9,
+        10,
+        11
+      ],
+      "null_reason": null
+    },
+    "joint_rca": {
+      "joint_rca_correct": 1,
+      "category_correct": 1,
+      "target_correct": 1,
+      "expected_category": "SERVICE_PORT_MISMATCH",
+      "expected_target": "adservice",
+      "null_reason": null
+    },
+    "unsupported_claims": {
+      "unsupported_claim_rate": 0.0,
+      "claim_count": 12,
+      "unsupported_claim_count": 0,
+      "unsupported_claims": [],
+      "semantic_scope": "structured_only",
+      "null_reason": null
+    },
+    "handoff": {
+      "handoff_completeness": null,
+      "handoff_relevance": null,
+      "handoff_events": 0,
+      "null_reason": "no_instrumented_handoff_events"
+    },
+    "context_retention": {
+      "context_retention": null,
+      "compaction_events": 0,
+      "null_reason": "no_compaction_with_cited_evidence"
+    },
+    "memory_recall": {
+      "memory_recall_correctness": 1.0,
+      "cited_evidence_count": 10,
+      "resolvable_evidence_count": 10,
+      "null_reason": null
+    }
+  },
+  "failure_class_v2": null,
+  "stage1": {
+    "experiment_id": "stage1",
+    "profile": "enhanced_single",
+    "case_key": "H4",
+    "case_id": "boutique/service/9",
+    "rep": 3,
+    "experiment_membership": [
+      "A"
+    ],
+    "outcome": "completed",
+    "infra_kind": null,
+    "e2e_latency_ms": 8688,
+    "started_at": "2026-12-05T04:27:03.262145+00:00",
+    "finished_at": "2026-12-05T04:27:11.950835+00:00",
+    "attempts": 1,
+    "git_commit": "07864ecee1b81868ff614812981475af3213bf26",
+    "hard_set_sha256": "dc128c472a301f266f343389a1a42f4bc76bad3d8ac3233d86b1555f0e3fb0d3",
+    "stage_config_sha256": "5b9614f714e269dadbba687484f3f6a85a16cb146e7007b060de8be67390322c",
+    "reported_root_cause": "SERVICE_PORT_MISMATCH",
+    "agent_errors": [],
+    "model_id_requested": "deepseek-chat",
+    "model_id_reported": "deepseek-flash",
+    "response_models": [
+      "deepseek-flash"
+    ],
+    "budget_used": {
+      "input_tokens": 35935,
+      "output_tokens": 1683,
+      "llm_calls": 7,
+      "tool_calls": 11,
+      "wall_clock_ms": 8688
+    },
+    "cost": {
+      "tokens_per_task": 37618,
+      "input_tokens_per_task": 35935,
+      "output_tokens_per_task": 1683,
+      "llm_calls_per_task": 7,
+      "tool_calls_per_task": 11,
+      "e2e_latency_ms": 8688
+    }
+  }
+}

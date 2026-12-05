@@ -141,7 +141,7 @@ team_evidence_coverage max-min < 0.05
 |---|---|
 | P1-4 完整 Full Runtime 验收 | 基础通过；正式验收待 Stage 1 |
 | Grader V2 | 已实现并校准到 2.2（`docs/GRADER_V2_DESIGN.md` §18–§19） |
-| Stage 1 72 runs | **进行中**；口径冻结（Grader 2.2），全量测试与 2.2 的 18 次 smoke 已通过；先 24 个再 48 个 |
+| Stage 1 72 runs | **完成**（2026-12-05） | `eval/replay/stage1-v2.2/`：72/72，0 INFRA，0 越权；门槛三条均未满足；E vs F：diagnosis 22 vs 21（≈），team 0.917 vs 1.000（>）；解读 `docs/RESULTS.md` |
 | 严格引用 + 文本交接 | Multi 的 closure 结构性受限：Specialist 引用不了别人的证据，没有 finding 的 Specialist 什么也不引用；smoke 如实测量，不改规则 |
 | Handoff 证据共享 / Verifier 反馈回路 / 基于证据的路由 | 第二批，未做（Experiment B 的 treatment） |
 | Compaction | 实测上下文最高约 5k token，低于 24k 阈值，公开案例上不触发；`context_retention` 恒 null |
@@ -161,7 +161,8 @@ team_evidence_coverage max-min < 0.05
 3. **18 次 smoke**（已完成）：`eval/replay/smoke-18-v2.1/`，6 pilot × 3 Profiles × 1；18/18 completed，接线检查全过；**不是 baseline**。
 4. **口径已决定（Grader 2.2）**：`diagnosis_success` / `team_evidence_coverage` 为主指标，`citation_coverage` 只报告（`docs/EVALUATION_V2_DESIGN.md` §4.7）。
    18 次 smoke 已用最终代码重跑（`eval/replay/smoke-18-v2.2/`）：18/18 completed，接线检查全过，**不是 baseline**。
-5. Stage 1 正式：72 唯一 runs；根据结果决定 B–F 消融；Stage 1b 仅在阈值触发。
+5. **Stage 1 正式已完成**（72 唯一 runs，`eval/replay/stage1-v2.2/`）：门槛未触发，E vs F 为 diagnosis ≈ / team >。
+   结果见 `docs/RESULTS.md`；下一步由用户决定 B–F 消融是否推进。
 6. Langfuse 不接（用户明确要求）。
 
 ## 10. 协作规则

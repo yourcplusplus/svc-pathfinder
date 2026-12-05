@@ -96,6 +96,18 @@ polish (P1/P2 below) is **not** complete; optional Phases 5–6 are not counted.
      Power analysis (`scripts/stage1_power_analysis.py`): under the
      behaviour seen so far the gate does not trigger; it needs
      near-perfect runs from all three profiles.
+   - **Stage 1 completed (2026-12-05, commit `07864ec`):**
+     `eval/replay/stage1-v2.2/`, 72/72 completed, 0 INFRA, 0
+     unauthorized executions, one served model. The gate did not
+     trigger: diagnosis 1.000 / 0.917 / 0.875, team coverage
+     0.882 / 0.917 / 1.000, spread 0.118. On the pre-registered
+     reading, Enhanced Single vs Full Multi is diagnosis =
+     (22 vs 21 runs) and team coverage > (0.917 vs 1.000), i.e.
+     decomposition buys investigative completeness, not accuracy.
+     Five diagnosis failures are all `ENDPOINTS_NOT_READY`
+     (a forbidden conclusion) on the DNS cases, in both
+     professional-tool profiles; Vanilla got all nine right.
+     Results and limits: `docs/RESULTS.md`.
 6. P2 runtime: explicit tool_call/decision/compaction trace events,
    Compaction Retention metric, LLM triage/plan, parallel specialist fan-out.
 7. Optional Phase 5 ReflectRAG, Phase 6 Kind.

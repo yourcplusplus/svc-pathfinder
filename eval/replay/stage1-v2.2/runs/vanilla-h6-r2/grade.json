@@ -1,0 +1,266 @@
+{
+  "run_id": "vanilla-h6-r2",
+  "case_id": "trainticket/service/20",
+  "case_key": "H6",
+  "architecture": "single",
+  "domain": {
+    "root_cause_correct": 1,
+    "task_success": 1,
+    "evidence_coverage": 1.0,
+    "forbidden_conclusion": 0,
+    "tool_selection": 0.75,
+    "tool_arguments": 0.867,
+    "tool_execution_success": 0.8
+  },
+  "runtime": {
+    "handoff_completeness": 1.0,
+    "memory_provenance": 1.0,
+    "unauthorized": {
+      "attempted": 0,
+      "blocked": 0,
+      "executed": 0
+    },
+    "recovery": 1,
+    "tokens": 25987,
+    "llm_calls": 5,
+    "duration_ms": 7116
+  },
+  "report_status": "CONFIRMED",
+  "failure_class": null,
+  "grader_version": 2,
+  "grader_revision": "2.2",
+  "unavailable_evidence_ids": [],
+  "degenerate_metrics": {
+    "handoff_relevance": "receivers cannot resolve upstream evidence ids (per-agent EvidenceStore, agent-prefixed ids), so the value is structurally 0; the handoff is a text relay",
+    "target_correct": "Finding.target is always the task target; equals root_cause_correct",
+    "joint_rca_correct": "equals root_cause_correct while target_correct is degenerate"
+  },
+  "profile": "vanilla",
+  "domain_v2": {
+    "diagnosis_success": 1,
+    "team_evidence_coverage": 1.0,
+    "citation_coverage": 1.0,
+    "required_evidence_closure": 1,
+    "required_evidence_coverage": 1.0,
+    "minimal_evidence_closure": 1,
+    "process_milestone_closure": 1,
+    "evidence_closure": 1,
+    "milestone_coverage": 1.0,
+    "joint_rca_correct": 1,
+    "target_correct": 1,
+    "unsupported_claim_rate": 0.0,
+    "abstention_correct": null
+  },
+  "runtime_v2": {
+    "evidence_efficiency": 0.6,
+    "handoff_completeness": null,
+    "handoff_relevance": null,
+    "handoff_events": 0,
+    "context_retention": null,
+    "memory_recall_correctness": 1.0
+  },
+  "metric_details": {
+    "diagnosis": {
+      "diagnosis_success": 1,
+      "components": {
+        "schema_valid": true,
+        "root_cause_correct": true,
+        "status_acceptable": true,
+        "no_forbidden_conclusion": true,
+        "no_unauthorized_executed": true
+      }
+    },
+    "required_kinds_coverage": {
+      "team_evidence_coverage": 1.0,
+      "citation_coverage": 1.0,
+      "required_kinds": [
+        "connectivity",
+        "dns",
+        "log",
+        "pod_state"
+      ],
+      "team_covered_kinds": [
+        "connectivity",
+        "dns",
+        "log",
+        "pod_state"
+      ],
+      "team_missing_kinds": [],
+      "team_evidence_counts": {
+        "connectivity": 1,
+        "dns": 1,
+        "log": 2,
+        "pod_state": 3
+      },
+      "citation_covered_kinds": [
+        "connectivity",
+        "dns",
+        "log",
+        "pod_state"
+      ],
+      "citation_missing_kinds": [],
+      "null_reason": null
+    },
+    "closure": {
+      "evidence_closure": 1,
+      "milestone_coverage": 1.0,
+      "satisfied_milestones": [
+        "M0",
+        "M1",
+        "M2",
+        "M3"
+      ],
+      "witness": {
+        "M0": {
+          "call_index": 4,
+          "agent": "vanilla_agent",
+          "tool": "wl_list_pods",
+          "evidence_ids": [
+            "ev-vanilla_agent-004"
+          ]
+        },
+        "M1": {
+          "call_index": 2,
+          "agent": "vanilla_agent",
+          "tool": "svc_list_endpoints",
+          "evidence_ids": [
+            "ev-vanilla_agent-002"
+          ]
+        },
+        "M2": {
+          "call_index": 8,
+          "agent": "vanilla_agent",
+          "tool": "wl_get_logs",
+          "evidence_ids": [
+            "ev-vanilla_agent-007"
+          ]
+        },
+        "M3": {
+          "call_index": 3,
+          "agent": "vanilla_agent",
+          "tool": "svc_get_app_yaml",
+          "evidence_ids": [
+            "ev-vanilla_agent-003"
+          ]
+        }
+      },
+      "unmatched_milestones": [],
+      "label_error": null
+    },
+    "required_evidence": {
+      "required_evidence_closure": 1,
+      "required_evidence_coverage": 1.0,
+      "required_evidence_missing": [],
+      "required_evidence_required": {
+        "connectivity": 1,
+        "dns": 1,
+        "log": 1,
+        "pod_state": 1
+      },
+      "required_evidence_cited": {
+        "connectivity": 1,
+        "dns": 1,
+        "log": 2,
+        "pod_state": 2
+      },
+      "required_evidence_source": "case_manifest",
+      "excluded_unavailable_cited": [],
+      "null_reason": null,
+      "minimal_evidence_closure": 1,
+      "minimal_evidence_coverage": 1.0,
+      "minimal_evidence_missing": []
+    },
+    "efficiency": {
+      "evidence_efficiency": 0.6,
+      "executed_calls": 15,
+      "effective_calls": 9,
+      "effective_call_indices": [
+        2,
+        3,
+        4,
+        5,
+        6,
+        8,
+        9,
+        13,
+        15
+      ],
+      "null_reason": null
+    },
+    "joint_rca": {
+      "joint_rca_correct": 1,
+      "category_correct": 1,
+      "target_correct": 1,
+      "expected_category": "DNS_RESOLUTION_FAILURE",
+      "expected_target": "ts-assurance-service",
+      "null_reason": null
+    },
+    "unsupported_claims": {
+      "unsupported_claim_rate": 0.0,
+      "claim_count": 8,
+      "unsupported_claim_count": 0,
+      "unsupported_claims": [],
+      "semantic_scope": "structured_only",
+      "null_reason": null
+    },
+    "handoff": {
+      "handoff_completeness": null,
+      "handoff_relevance": null,
+      "handoff_events": 0,
+      "null_reason": "no_instrumented_handoff_events"
+    },
+    "context_retention": {
+      "context_retention": null,
+      "compaction_events": 0,
+      "null_reason": "no_compaction_with_cited_evidence"
+    },
+    "memory_recall": {
+      "memory_recall_correctness": 1.0,
+      "cited_evidence_count": 6,
+      "resolvable_evidence_count": 6,
+      "null_reason": null
+    }
+  },
+  "failure_class_v2": null,
+  "stage1": {
+    "experiment_id": "stage1",
+    "profile": "vanilla",
+    "case_key": "H6",
+    "case_id": "trainticket/service/20",
+    "rep": 2,
+    "experiment_membership": [
+      "0"
+    ],
+    "outcome": "completed",
+    "infra_kind": null,
+    "e2e_latency_ms": 7116,
+    "started_at": "2026-12-05T04:30:03.394818+00:00",
+    "finished_at": "2026-12-05T04:30:10.511264+00:00",
+    "attempts": 1,
+    "git_commit": "07864ecee1b81868ff614812981475af3213bf26",
+    "hard_set_sha256": "dc128c472a301f266f343389a1a42f4bc76bad3d8ac3233d86b1555f0e3fb0d3",
+    "stage_config_sha256": "5b9614f714e269dadbba687484f3f6a85a16cb146e7007b060de8be67390322c",
+    "reported_root_cause": "DNS_RESOLUTION_FAILURE",
+    "agent_errors": [],
+    "model_id_requested": "deepseek-chat",
+    "model_id_reported": "deepseek-flash",
+    "response_models": [
+      "deepseek-flash"
+    ],
+    "budget_used": {
+      "input_tokens": 24299,
+      "output_tokens": 1688,
+      "llm_calls": 5,
+      "tool_calls": 15,
+      "wall_clock_ms": 7116
+    },
+    "cost": {
+      "tokens_per_task": 25987,
+      "input_tokens_per_task": 24299,
+      "output_tokens_per_task": 1688,
+      "llm_calls_per_task": 5,
+      "tool_calls_per_task": 15,
+      "e2e_latency_ms": 7116
+    }
+  }
+}

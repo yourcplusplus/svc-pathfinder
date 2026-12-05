@@ -1009,7 +1009,9 @@ python scripts/badcase.py verify
 - v1.4 在 2.2 下重新校准（`eval/replay/grader-v2.2/pilot-v1.4/`）：24/24，恒等式成立，旧指标无变动；不是重新基线；
 - `eval/replay/dry-run-v2/` 的原始 run 文件（report / trace / observations）已按用户指示移出仓库，保留 README / summary / manifest / grade；
 - **Grader 2.2 的 18 次 smoke 已通过**（`eval/replay/smoke-18-v2.2/`：18/18 completed，0 INFRA，模型字段齐全，`grade.json` 自足）；
-- **下一步：Stage 1 72 runs（先 24 个，检查，再 48 个）**；
-- Langfuse 不接。
+- **Stage 1 已跑完（2026-12-05，commit `07864ec`）**：`eval/replay/stage1-v2.2/`，72/72 completed，0 INFRA，0 越权；
+  门槛三条均未满足（诊断下限、team 下限、max-min 0.118），Verdict NOT triggered；E vs F 落在“diagnosis ≈ / team >”一格。
+  解读、逐 case 与 exploratory 见 `docs/RESULTS.md`；
+- **下一步：由用户决定 B–F 消融是否推进**；Langfuse 不接。
 
 **最终叙事目标**：不是证明 Multi-Agent 一定赢，而是回答“在什么任务条件下，Memory、Handoff、Compaction、Verifier 和专业工具分别产生什么收益、付出什么成本”。
