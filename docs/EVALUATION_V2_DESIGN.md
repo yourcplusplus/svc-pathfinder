@@ -522,8 +522,8 @@ Vanilla 与 Full Multi 同时差在工具和架构上，Vanilla 是**地板**，
 | F > E | F ≤ E | 按准确率解读，并记录覆盖缺口 |
 
 - **成本不预设方向**：token / LLM 调用 / 延迟逐 Profile 报告，并给逐 case 的配对胜/平/负。
-  已有 21 个本地 run 里，Full Multi 的 token 在 7/7 次对比中低于 Enhanced Single（低 9%–60%），延迟在 6/7 次中更长（−11% 到 +89%）；
-  相对 Vanilla 则 token 高约 40%。“分解成本更高”不作为预设。
+  已有 39 个本地 run 里，Full Multi 的 token 在 13/13 次同案例对比中低于 Enhanced Single（低 9%–65%），延迟在 10/13 次中更长（−16% 到 +89%）；
+  相对 Vanilla 则 token 高约 43%（12/13 次更高）。“分解成本更高”不作为预设。
 - **门槛未触发怎么办**：如实报告为未触发，写明卡在哪一条、原因是结构性的还是行为上的。未触发**不**进入 Stage 1b，
   也**不**据此改指标、案例、门槛或 Prompt；下一步由用户决定。
 - **exploratory 分组只有一个**：DNS（H6–H8）对非 DNS（H1–H5）。Coverage Set 上 DNS 案例恰好就是 required kinds 跨族的那三个，
@@ -538,17 +538,19 @@ Vanilla 与 Full Multi 同时差在工具和架构上，Vanilla 是**地板**，
 - `team_evidence_coverage >= 0.95`：15 个非 DNS run 里**最多漏 3 次左右**的单 kind 缺失。
 - max−min < 0.05：两个单 agent 的漏查次数相差不超过 3。
 
-模拟（每个情形 4 万次；比率是假设，来自 21 个本地 run，见脚本注释；`python scripts/stage1_power_analysis.py` 可复现）：
+模拟（每个情形 4 万次；比率是假设，来自 39 个本地 run——两轮 smoke 加 dry run，全部按 2.2 重算；见脚本注释；
+`python scripts/stage1_power_analysis.py` 可复现）：
 
 | 情形 | V / E / F 的诊断率 | V / E / F 在非 DNS 上漏查 `log` 的比例 | P(门槛触发) | E vs F 的读数 |
 |---|---|---|---:|---|
-| A 照已有行为 | 0.86 / 0.88 / 0.97 | 0.80 / 0.40 / 0 | 0.0% | team：F > E 91%；diagnosis：F > E 58%，≈ 32% |
-| B 单 agent 把日志补上 | 0.86 / 0.95 / 0.97 | 0.30 / 0.15 / 0 | 1.7% | 两项都 ≈：60% |
+| A 照已有行为 | 0.92 / 0.92 / 0.92 | 0.70 / 0.30 / 0 | 0.0% | team：F > E 70%；diagnosis：≈ 59%，F > E 20%，F < E 21% |
+| B 单 agent 把日志补上 | 0.92 / 0.92 / 0.92 | 0.30 / 0.15 / 0 | 1.7% | 两项都 ≈：49% |
 | C 三个都近乎完美 | 0.98 / 0.98 / 0.98 | 0.10 / 0.10 / 0 | 68.6% | 两项都 ≈：84% |
-| N 对照：E 与 F 完全相同 | 0.86 / 0.97 / 0.97 | 0.80 / 0 / 0 | 0.0% | 仍有 9% 读出 F > E、9% 读出 F < E（diagnosis） |
+| N 对照：E 与 F 完全相同 | 0.92 / 0.92 / 0.92 | 0.70 / 0 / 0 | 0.0% | 仍有 20% 读出 F > E、21% 读出 F < E（diagnosis） |
 
-读法：门槛量的是“三个 Profile 都近乎零缺陷”，不是“分解是否更好”。24 对 24 个 run 分不出 1 个 run 以内的诊断差距。
-模拟假设各次重复独立、没有 INFRA；硬集与 pilot 不是同一批案例，DNS 占比更高（3/8 对 1/6），而两个单 agent 的诊断失误都出在 DNS 案例上。
+读法：门槛量的是“三个 Profile 都近乎零缺陷”，不是“分解是否更好”。在观测到的约 92% 诊断率上，诊断下限这一条本身就只有 7% 的实验能过；
+24 对 24 个 run 也分不出小的诊断差距——两种架构完全相同时，仍有 41% 的实验读出 2 个 run 以上的差距。
+模拟假设各次重复独立、没有 INFRA；硬集与 pilot 不是同一批案例，DNS 占比更高（3/8 对 1/6），而本地 39 个 run 里三个诊断失误全都出在 C5（DNS 案例）上。
 
 #### 模型标识（Stage 1 的标注规则）
 
@@ -1006,7 +1008,8 @@ python scripts/badcase.py verify
 - **§4.7 的口径已决定（B，Grader 2.2）**：主指标 `diagnosis_success` / `team_evidence_coverage`，门槛三条，读法与功效已预注册；
 - v1.4 在 2.2 下重新校准（`eval/replay/grader-v2.2/pilot-v1.4/`）：24/24，恒等式成立，旧指标无变动；不是重新基线；
 - `eval/replay/dry-run-v2/` 的原始 run 文件（report / trace / observations）已按用户指示移出仓库，保留 README / summary / manifest / grade；
-- **下一步：Grader 2.2 的 18 次 smoke（`eval/replay/smoke-18-v2.2/`）→ 通过后跑 Stage 1 72 runs（先 24 个，检查，再 48 个）**；
+- **Grader 2.2 的 18 次 smoke 已通过**（`eval/replay/smoke-18-v2.2/`：18/18 completed，0 INFRA，模型字段齐全，`grade.json` 自足）；
+- **下一步：Stage 1 72 runs（先 24 个，检查，再 48 个）**；
 - Langfuse 不接。
 
 **最终叙事目标**：不是证明 Multi-Agent 一定赢，而是回答“在什么任务条件下，Memory、Handoff、Compaction、Verifier 和专业工具分别产生什么收益、付出什么成本”。

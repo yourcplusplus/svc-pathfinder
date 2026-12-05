@@ -2,15 +2,15 @@
 """Stage 1 power analysis: what the pre-registered gate can and cannot show.
 
 Simulates the frozen design (8 cases x 3 reps x 3 profiles) from per-run
-behaviour rates. No model is called. It answers two questions that the 18-run
-smoke cannot, because each case ran once there:
+behaviour rates. No model is called. It answers two questions that the smokes
+cannot, because each case ran once per smoke there:
 
 * how likely is the Stage 1b gate to trigger under a given behaviour, and
 * how large must a difference between full_multi and enhanced_single be before
   24 runs per profile can show it.
 
-The rates below are assumptions, read off the 21 local runs of 2026-12-05
-(18 smoke + 3 dry run) and rounded. They are the input, not a result; change
+The rates below are assumptions, read off the 39 local runs of 2026-12-05
+(two 18-run smokes + a 3-run dry run, all graded with 2.2) and rounded. They are the input, not a result; change
 them and rerun. A rate of ``p_diag`` is the share of runs with a correct,
 acceptable, authorized diagnosis. ``log_skip`` is the share of non-DNS runs in
 which the agent never collects the ``log`` kind.
@@ -32,15 +32,17 @@ EPSILON = 1e-9
 
 # profile -> (p_diag, log_skip)
 SCENARIOS = {
+    # Pooled: diagnosis 12/13 for each profile (every miss on the DNS case C5);
+    # log skipped on non-DNS runs 7/10, 3/10 and 0/10.
     "A as observed": {
-        "vanilla": (0.86, 0.80),  # diagnosis 6/7, log skipped in 4 of 5 non-DNS runs
-        "enhanced_single": (0.88, 0.40),  # diagnosis 7/8, log skipped in 2 of 5
-        "full_multi": (0.97, 0.0),  # diagnosis 8/8 observed; room left for error
+        "vanilla": (0.92, 0.70),
+        "enhanced_single": (0.92, 0.30),
+        "full_multi": (0.92, 0.0),
     },
     "B single agents collect logs": {
-        "vanilla": (0.86, 0.30),
-        "enhanced_single": (0.95, 0.15),
-        "full_multi": (0.97, 0.0),
+        "vanilla": (0.92, 0.30),
+        "enhanced_single": (0.92, 0.15),
+        "full_multi": (0.92, 0.0),
     },
     "C all three near-perfect": {
         "vanilla": (0.98, 0.10),
@@ -49,9 +51,9 @@ SCENARIOS = {
     },
     # Control: the two architectures are identical, so any "winner" is noise.
     "N control (E and F identical)": {
-        "vanilla": (0.86, 0.80),
-        "enhanced_single": (0.97, 0.0),
-        "full_multi": (0.97, 0.0),
+        "vanilla": (0.92, 0.70),
+        "enhanced_single": (0.92, 0.0),
+        "full_multi": (0.92, 0.0),
     },
 }
 
