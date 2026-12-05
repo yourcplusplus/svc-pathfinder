@@ -1,5 +1,7 @@
 # Badcase Registry (minimal)
 
+**English** | [中文](README_ZH.md)
+
 Evaluation Engineering, not an Agent Runtime module. JSONL + files only; no
 database, service, dashboard, or Langfuse dependency.
 
@@ -66,3 +68,12 @@ python scripts/badcase.py list
 
 BC-001–BC-008 are historical fixes. See `docs/BADCASE_REPORT.md` for which ones
 have real regression protection and which are only `FIXED` (contract test only).
+
+BC-009 is the DNS tool defect Stage 1 surfaced (2026-12-05): `net_assess_dns`
+only read resolution log markers when an override and a failed TCP probe were
+both present and read unknown TCP results as "no DNS fault"; the adapter did
+not map a pod name to its workload and parsed "Connection Succeeded" as
+unknown. Fixed in `fd64c59`, regression test
+`tests/test_tools_network.py::test_assess_dns_reads_resolution_markers_without_an_override`,
+status `REGRESSION_VERIFIED`. The 27 DNS runs after the fix diagnose 27/27
+(`eval/replay/dns27-v2.2-fix/`).
