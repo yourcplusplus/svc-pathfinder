@@ -72,5 +72,10 @@ Before 证据在 commit `e39a42f`；本次 after 覆盖当前目录。
 ```text
 eval/replay/dry-run-v2/summary.json
 eval/replay/dry-run-v2/comparison_before_after.json
-eval/replay/dry-run-v2/runs/dry-*/{report,grade,trace,observations,manifest}
+eval/replay/dry-run-v2/runs/dry-*/{grade,manifest}
 ```
+
+2026-12-05 起本目录只保留以上文件。`runs/dry-*/` 下的 `report.json` / `trace.jsonl` / `observations.jsonl`
+含 benchmark 快照的原始输出，按用户指示用 `git rm` 移出仓库（git 历史未重写）。需要重算时用本地的
+`eval/results/dry-run-v2-raw-backup/`（git-ignored）。依赖这三个原始文件的重算结果见
+`docs/CLOSURE_CALIBRATION.md` §10.1 与 `docs/GRADER_V2_DESIGN.md` §18.1，表中数字是移除前算出的。

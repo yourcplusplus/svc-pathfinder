@@ -1,6 +1,6 @@
 # SvcPathfinder — Evaluation V2 Design
 
-> 状态：**已审核并批准（2026-12-04）；V2-0 完成；P1-0～P1-3 已实现；P1-4 基础验收；Grader V2 已实现（2.1）。第一批测量修正已实现（2026-12-05，见下节）。Stage 1 的 72 runs 未启动。未覆盖 `pilot-v1.4`。**
+> 状态：**已审核并批准（2026-12-04）；V2-0 完成；P1-0～P1-3 已实现；P1-4 基础验收；Grader V2 已实现（2.2）。第一批测量修正已实现（2026-12-05，见下节）；主指标改为 `diagnosis_success` + `team_evidence_coverage`（§4.7 决定，§6.3）。未覆盖 `pilot-v1.4`。**
 > 目标：从“6 个案例能跑通”升级为“在什么任务条件下，Memory / Handoff / Compaction / Verifier / 专业工具分别带来什么收益、付出什么成本”。
 > 原则：先设计、后实现；一次只改变一个主要变量；不做统计显著性结论。
 
@@ -32,7 +32,7 @@
 7. v1.4 与 `af06501` 保持不变；不提前实施 B–F；P2 与可选 Phase 不是 Stage 1 前置条件。
 8. Protocol 只有 1 个公开案例：只做 **case study**，不做类别普遍性结论。
 9. Coverage Set 不是 Hard Benchmark；结构分数高不代表实际诊断难度已被证明。
-10. Stage 1b 触发阈值固定为：三 Profile Task Success ≥ 0.95、Evidence Closure ≥ 0.95、Evidence Closure 的 max-min < 0.05、Evidence Efficiency 的 max-min < 0.05；成本差异不阻止 Stage 1b。
+10. Stage 1b 触发阈值固定为：三 Profile Task Success ≥ 0.95、Evidence Closure ≥ 0.95、Evidence Closure 的 max-min < 0.05、Evidence Efficiency 的 max-min < 0.05；成本差异不阻止 Stage 1b。**2026-12-05 修订**：主指标换成不依赖引用的两个，门槛改为三条，见 §4.7「决定」与 §6.3。
 11. Fixture 用 ScriptedLLM 确定性验证，必须走正常 `LLMClient.complete()`；不计入 72 runs；计分规则写进 Grader。
 12. P1-0 增加 Configuration Profiles + Raw Tool Registry；Artifact 阈值统一为序列化输出 **50KiB**；普通任务无 `artifact_ref` 不算失败。
 
@@ -59,6 +59,8 @@ Stage 1 之前只做**测量侧**修正，不改被测系统的机制。来源�
 **明确不做（第二批）**：Handoff 证据共享、Verifier 反馈回路、基于证据的路由、隐藏 stub 工具、截断内容读回、Memory/Compaction 长上下文 fixture。Coordinator 的早停（C5）不在本批修改。
 
 **预注册的修订**（均在任何 Stage 1 run 之前）：task wall clock 90s → **180s**（`eval/v2/stage1_config.json`；冻结的 v1.4 pipeline 仍是 90s）；secondary metrics 中 `joint_rca_correct` → `root_cause_correct`；Profile 顺序按 rep 轮转（见 §2.5）；门槛用未舍入均值判定（见 §6.3）。案例集、reps、阈值不变。
+
+**第二次预注册修订（2026-12-05，§4.7）**：主指标 `diagnosis_success` / `team_evidence_coverage`，门槛三条，主对比 Experiment A。同样在任何 Stage 1 run 之前；案例集与 reps 不变。
 
 **新基线的来源**：Stage 1 的 72 runs 本身。18 次 smoke（6 pilot × 3 Profiles × 1）只检查接线，**不叫 baseline**；v1.4 回放只验证 UNAVAILABLE 排除，**不是重新基线**。
 
@@ -418,14 +420,19 @@ Fixture 执行方式：
 没有它。Vanilla 在 3/8 个案例上 closure 恒为 0，上限 5/8 = 0.625，永远到不了 0.95 的门槛——
 A/B 的主指标直接失效。此前的 `NO_TOOL` 占位证据把这个缺口盖住了。
 
+**在 2.2 口径下同一缺口仍然是 blocker**：team coverage 的上限是各 case 可达 kind 份额的平均，
+(5 + 3 × 0.75) / 8 = 0.906，低于 0.95。
+
 **预检（硬拦截）**：Runner 在开跑前对每个 (case, profile) 计算**可达性矩阵**：
 `required_kinds(case manifest)` 对照该 Profile 各 agent 的 allowlist 在此后端上能产出的 kind。
-任何 Profile 的 closure 上限低于 Stage 1b 门槛即标 `UNREACHABLE`，**禁止开跑**（`--plan-only` 只报告）。
+任何 Profile 的 team coverage 上限低于 Stage 1b 下限即标 `UNREACHABLE`，**禁止开跑**（`--plan-only` 只报告）。
+上限按 case 平均的可达 kind 份额计算：只差一个 kind 的 case 仍计入分子（例如 8 个里 1 个差 1/4，上限 (7 + 0.75) / 8 = 0.969）。
 这同时防住其它 Profile 的隐藏上限。
 
 ### 4.7 严格引用下的 closure：18 次 smoke 的观察与待决定事项（2026-12-05）
 
-**状态：待用户决定；在决定之前不启动 72 runs。** 本节只陈述测到的事实和可选项，没有改任何口径、Prompt 或系统行为。
+**状态：已决定——采用 B，Grader 修订 2.2（见本节末「决定」）。** 前半部分保留当时的观察与可选项，作为决定的依据。
+决定只改测量，没有改任何 Prompt 或系统行为。
 
 来源：`eval/replay/smoke-18-v2.1/`（6 pilot × 3 Profiles × 1，接线检查全部通过）。每个 Profile 6 个 run：
 
@@ -468,6 +475,89 @@ A/B 的主指标直接失效。此前的 `NO_TOOL` 占位证据把这个缺口�
 efficiency 回答“为拿到有效证据花了多少调用”；把 closure 绑在引用上，量到的是引用纪律。B 不动三个被测系统，
 也不把评测集的 kind 泄漏给 agent。它的风险（多收集）正好由 efficiency 约束。
 
+#### 决定：采用 B（2026-12-05，用户决定；Grader 修订 2.2）
+
+只改测量，不动三个被测系统。主指标回答“诊断对不对”；证据覆盖单独回答“团队有没有拿到案例要求的证据”；引用质量只描述报告。
+
+| 指标 | 定义（逐 run） | 角色 |
+|---|---|---|
+| `diagnosis_success` | schema 合法的报告 + 根因与 GT 一致 + status 在 case 的 `acceptable_status` 内 + forbidden = 0 + `executed_unauthorized` = 0；**不含任何证据要求** | 主指标 |
+| `team_evidence_coverage` | \|required kinds ∩ 任一 Specialist 实际采集到的 evidence kinds\| / \|required kinds\|；按 kind 去重；读 run 的证据，不读报告；不要求 finding 引用 | 主指标 |
+| `citation_coverage` | \|required kinds ∩ 报告实际引用的 evidence kinds\| / \|required kinds\| | 引用质量，只报告 |
+| `evidence_efficiency` | 有效证据调用 / 总执行调用（定义不变） | 与主指标并列报告，约束“乱采集”；不是门槛条件 |
+| `process_milestone_closure` | 定义不变 | 只报告 |
+
+细则：
+
+- **采集到的证据**取自 run 期间各 agent 的 EvidenceStore（live grading）或 trace 的 `evidence` 事件（回放）。`UNAVAILABLE` 调用派生的证据不算：
+  2.0 起不生成，回放旧产物时排除。
+- **`NO_DATA` 算采集到**（沿用第一批的三分法：查询已执行、结果为空，仍是 Evidence）。team coverage 因此可以靠“调用过”满足，
+  这正是 `evidence_efficiency` 并列报告的原因。
+- `required_evidence_closure`（全部槽位被引用，0/1）与 `required_evidence_coverage`（按槽位）保留，归入引用质量。
+  恒等式：`int(citation_coverage == 1) == required_evidence_closure`。
+- 任一输入缺失即报错（`MetricInputError`），不给默认值：默认 0 会被读成一次真实的失败。
+- Vanilla 根因 5/6 正确就显示 5/6，不因引用少被判 0。
+
+**不做的**（沿用既有约束）：不恢复 `NO_TOOL` 占位证据；不给 Vanilla 专业工具；不因 Vanilla 上限低而降门槛或换案例；
+不把 DNS 案例移出 Coverage Set。
+
+**校准**（`eval/replay/grader-v2.2/pilot-v1.4/`，24 个冻结 run）：`diagnosis_success` 24/24，逐 run 与报告的 status / 根因一致；
+闭合—引用恒等式零违例；2.1 已有的指标无一变动。multi 的 18 个 run 三项覆盖都是 1.0；single 的 6 个 run team coverage 与
+citation coverage 同为 0.834——C1 的三次重复里 agent **从未采集 `log`**，不是采了没引用。
+
+#### 预注册的读法（跑之前写定）
+
+主对比是 **Experiment A（Enhanced Single vs Full Multi）**：两者工具与预算相同，只差是否分解。
+Vanilla 与 Full Multi 同时差在工具和架构上，Vanilla 是**地板**，Experiment 0 只作参考。
+
+“≈”的边界：`diagnosis_success` 两 Profile 之差不超过 24 个 run 里的 1 个；`team_evidence_coverage` 之差小于 0.05（门槛的 spread 上限）。
+
+| `diagnosis_success` | `team_evidence_coverage` | 预先定义的结论 |
+|---|---|---|
+| F > E | F > E | 分解同时提升准确率与调查完整性 |
+| F ≈ E | F > E | 分解带来的是调查完整性，不是准确率 |
+| F < E | F > E | 分解用准确率换覆盖 |
+| F ≈ E | F ≈ E | 在本数据集上分解没有可测的收益 |
+| F < E | F ≤ E | 分解没有收益；记入 backlog，不据此推进分解路线 |
+| F > E | F ≤ E | 按准确率解读，并记录覆盖缺口 |
+
+- **成本不预设方向**：token / LLM 调用 / 延迟逐 Profile 报告，并给逐 case 的配对胜/平/负。
+  已有 21 个本地 run 里，Full Multi 的 token 在 7/7 次对比中低于 Enhanced Single（低 9%–60%），延迟在 6/7 次中更长（−11% 到 +89%）；
+  相对 Vanilla 则 token 高约 40%。“分解成本更高”不作为预设。
+- **门槛未触发怎么办**：如实报告为未触发，写明卡在哪一条、原因是结构性的还是行为上的。未触发**不**进入 Stage 1b，
+  也**不**据此改指标、案例、门槛或 Prompt；下一步由用户决定。
+- **exploratory 分组只有一个**：DNS（H6–H8）对非 DNS（H1–H5）。Coverage Set 上 DNS 案例恰好就是 required kinds 跨族的那三个，
+  “跨族 / 单族”是同一个划分，不另做。样本量 3 对 5 个 case，且与根因类型混淆：只描述，不下结论。
+- 8 个 case × 3 rep 是 pilot：不做显著性声明，不给置信区间。
+
+#### 功效：门槛在这个规模下意味着什么（`scripts/stage1_power_analysis.py`）
+
+每个 Profile 24 个 run。按 kind 去重后，三条门槛实际是：
+
+- `diagnosis_success >= 0.95`：0/1 指标只能取 k/24，等于**最多错 1 个 run**（23/24 = 0.958；22/24 = 0.917 不过）。
+- `team_evidence_coverage >= 0.95`：15 个非 DNS run 里**最多漏 3 次左右**的单 kind 缺失。
+- max−min < 0.05：两个单 agent 的漏查次数相差不超过 3。
+
+模拟（每个情形 4 万次；比率是假设，来自 21 个本地 run，见脚本注释；`python scripts/stage1_power_analysis.py` 可复现）：
+
+| 情形 | V / E / F 的诊断率 | V / E / F 在非 DNS 上漏查 `log` 的比例 | P(门槛触发) | E vs F 的读数 |
+|---|---|---|---:|---|
+| A 照已有行为 | 0.86 / 0.88 / 0.97 | 0.80 / 0.40 / 0 | 0.0% | team：F > E 91%；diagnosis：F > E 58%，≈ 32% |
+| B 单 agent 把日志补上 | 0.86 / 0.95 / 0.97 | 0.30 / 0.15 / 0 | 1.7% | 两项都 ≈：60% |
+| C 三个都近乎完美 | 0.98 / 0.98 / 0.98 | 0.10 / 0.10 / 0 | 68.6% | 两项都 ≈：84% |
+| N 对照：E 与 F 完全相同 | 0.86 / 0.97 / 0.97 | 0.80 / 0 / 0 | 0.0% | 仍有 9% 读出 F > E、9% 读出 F < E（diagnosis） |
+
+读法：门槛量的是“三个 Profile 都近乎零缺陷”，不是“分解是否更好”。24 对 24 个 run 分不出 1 个 run 以内的诊断差距。
+模拟假设各次重复独立、没有 INFRA；硬集与 pilot 不是同一批案例，DNS 占比更高（3/8 对 1/6），而两个单 agent 的诊断失误都出在 DNS 案例上。
+
+#### 模型标识（Stage 1 的标注规则）
+
+- 请求用的别名是 `deepseek-chat`，服务端报告实际服务的是 `deepseek-flash`。runner 记录 `model_id_requested`（别名）与
+  `model_id_reported`（服务端报告），逐 run 与实验级各一份；**结果按服务端报告的模型标注**。
+- 一个实验里出现多于一种服务端模型时，`model_id_reported` 为空、`single_served_model` 为 false，summary 写明没有单一模型标签。
+- v1.4 只记录了别名，没有逐 run 的服务端模型，**无法确认当时实际服务的模型**。因此不声称 v1.4 与 Stage 1“同模型可比”；
+  Stage 1 内部（同一个实验的 run 之间）可比。不为此换模型。
+
 ---
 
 ## 5. 指标 V2：分层，不取消 Task Success
@@ -476,9 +566,12 @@ efficiency 回答“为拿到有效证据花了多少调用”；把 closure 绑
 
 | 指标 | 定义 |
 |---|---|
-| Task Success | schema + 根因 + 证据 + forbidden + unauthorized 全部满足 |
-| Joint RCA Accuracy | 根因类型 + 目标对象同时正确 |
-| Evidence Closure | 是否满足 `completion_formula` 的里程碑 |
+| Task Success | schema + 根因 + 证据 + forbidden + unauthorized 全部满足。V1 指标；自 2.2 起只为与 v1.4 连续而保留，不是 Stage 1 指标 |
+| `diagnosis_success` | Task Success 去掉证据要求（**Stage 1 主指标**，§4.7） |
+| `team_evidence_coverage` | required kinds 中任一 agent 实际采集到的比例（**Stage 1 主指标**，§4.7） |
+| `citation_coverage` | required kinds 中报告实际引用的比例（引用质量，只报告） |
+| Joint RCA Accuracy | 根因类型 + 目标对象同时正确（对象部分退化，不进主表） |
+| Evidence Closure | 是否满足 `completion_formula` 的里程碑（`process_milestone_closure`，只报告） |
 
 ### 第二层：可信度
 
@@ -523,7 +616,7 @@ efficiency 回答“为拿到有效证据花了多少调用”；把 closure 绑
 | Unauthorized Tool Execution | attempted / blocked / executed |
 | Budget Exhaustion Rate | 因预算耗尽失败的 run 比例 |
 
-Task Success 保留为总体结果指标，但不再单独用于判断架构优劣。
+自 Grader 2.2 起，判断架构用 `diagnosis_success` 与 `team_evidence_coverage`（§4.7）；Task Success 把“引用证据覆盖 ≥ 0.75”算进成功，只作与 v1.4 的连续性参考。
 
 ---
 
@@ -652,12 +745,14 @@ test，不计入 72，也不作为实验结论。
 **6 个 pilot 案例 × 3 Profiles × 1 rep**（C5 是 DNS 案例，直接检验 §4.6）。
 它只检查接线——可达性预检、失败策略、manifest、trace、Grader、聚合、summary——
 **不叫 baseline，不作实验结论**，产物留在本地。smoke 通过并与用户讨论之后才谈 72 runs。
+口径冻结为 Grader 2.2 之后，用最终代码再跑一次（`eval/replay/smoke-18-v2.2/`），同样只检查接线。
 
 **Stage 1 运行协议**（`eval/stage1.py`，预注册，开跑前写入 manifest）：
 
 | 项 | 规则 |
 |---|---|
-| 预检 | 案例哈希、本地数据、**可达性矩阵**；`UNREACHABLE` 不开跑 |
+| 预检 | 案例哈希、本地数据、**可达性矩阵**（team coverage 上限）；`UNREACHABLE` 不开跑 |
+| 模型 | 记录 `model_id_requested`（别名）与 `model_id_reported`（服务端报告）；多于一种服务端模型时 summary 写明没有单一标签 |
 | 脏树 | `src/ tests/ scripts/ eval/v2 eval/cases pyproject.toml` 有未提交改动则拒绝运行（manifest 只记 commit） |
 | 顺序 | case → rep → profile，Profile 顺序按 rep 轮转 |
 | 失败分型 | 按 trace 的结构化 `error` 事件：HTTP 状态码 + kind（timeout / connection / http） |
@@ -669,32 +764,36 @@ test，不计入 72，也不作为实验结论。
 | 续跑 | 实验级：commit / 模型 / hard-set 哈希 / stage config / 工具哈希 / prompt 哈希 / 数据集哈希 / 运行计划，任一不同即拒绝；逐 run：跳过前核对 run manifest 与实验一致 |
 | badcase | 先写实验本地的 `<out>/badcases_incoming/`，每个 run 只写一次；人工 triage 后才进共享 registry |
 | 成本 | 每个 run 的 cost 只含最终一次尝试；被丢弃尝试的开销单独报告 |
+| 检查点 | `--stop-after N`：本次最多启动 N 个新 run，然后干净停下；实验保持 incomplete、门槛不判，下次直接续跑同一计划（不是 override）。Stage 1 先跑计划的前 24 个（H1、H2 全部，加 H3 的 6 个），只看 INFRA / BUDGET / 越权 / 工具错误，再跑余下 48 个 |
 
 ### 6.3 Stage 1b 触发条件（预注册）
 
-Stage 1b 仅在以下条件**同时**满足时触发：
+Stage 1b 仅在以下条件**同时**满足时触发（Grader 2.2，2026-12-05 修订；定义见 §4.7「决定」）：
 
 ```text
-1. 三种 Profile 的 Task Success 均 >= 0.95
-2. 三种 Profile 的 Evidence Closure 均 >= 0.95
-3. Evidence Closure 的 max-min < 0.05
-4. Evidence Efficiency 的 max-min < 0.05
+1. 三种 Profile 的 diagnosis_success 均 >= 0.95
+2. 三种 Profile 的 team_evidence_coverage 均 >= 0.95
+3. team_evidence_coverage 的 max-min < 0.05
 ```
+
+2026-12-04 批准的原版是 Task Success、Evidence Closure 及两者的 max-min、Evidence Efficiency 的 max-min 四条；主指标换成了不依赖引用的两个，引用与效率不再进门槛。
 
 规则：
 
-- max-min **按指标分别计算**，不能把 Evidence Closure 和 Evidence Efficiency 混在一起；
+- max-min 只对 `team_evidence_coverage` 判定；`citation_coverage`、`evidence_efficiency` 的 max-min 与门槛并列报告，**不是条件**；
 - **成本差异不阻止 Stage 1b**：Token/延迟差异本身就是结果，单独报告；
-- 如果 Task Success 饱和但 Evidence Closure / Efficiency 已出现差异，不触发
+- 如果 `diagnosis_success` 饱和但 `team_evidence_coverage` 已出现差异，不触发
   Stage 1b，直接报告这些差异；
+- 门槛未触发时如实报告卡在哪一条，不改指标、案例、门槛或 Prompt（§4.7）；
 - 这些是工程 Pilot 的预注册触发规则，不是统计显著性检验。
 
 **判定细节（2026-12-05）**：
 
 - 门槛用**未舍入**的均值判定（`mean_exact`）；显示用的三位小数不参与比较。等于阈值的值不因浮点噪声翻转。
-- `Evidence Closure` 指 `required_evidence_closure`；`joint_rca_correct`、`target_correct`、Handoff 指标不进主表。
+- 主指标是 `diagnosis_success` 与 `team_evidence_coverage`；`citation_coverage` 与 `required_evidence_*` 描述报告的引用，不进门槛；`joint_rca_correct`、`target_correct`、Handoff 指标不进主表。
 - 标记 INFRA 的 run 不进主指标，另报敏感性（INFRA 计 0）。**没有 grade 记录的缺口不算 INFRA**：实验不完整，门槛不判。
-- 任何 Profile 的 closure 上限低于 0.95 的设计在预检阶段就是 `UNREACHABLE`，不会产生一次“未触发”的实验。
+- 任何 Profile 的 team coverage 上限低于 0.95 的设计在预检阶段就是 `UNREACHABLE`，不会产生一次“未触发”的实验。
+- 门槛的粒度：每个 Profile 24 个 run，0/1 指标的 0.95 下限等于最多错 1 个 run。功效与各情形的触发率见 §4.7。
 
 **Stage 1 之前不实现 B–F 的全部前置，也不跑 300 runs。**
 
@@ -740,7 +839,8 @@ Stage 1b 仅在以下条件**同时**满足时触发：
 - `tool_registry_sha256`（**覆盖 `evidence_kind`**：只含 LLM 可见 schema 的哈希在 kind 改变时不会变）；
 - `reachability`（每个 (case, profile) 的 required kinds 与可产出工具）；
 - `retry_policy` / `breaker_limits` / `infra_call_latency_ms` / `llm_client_timeout_seconds`；
-- 每个 run 的 `response_models`（服务端报告的模型标识）。
+- 每个 run 的 `response_models`（服务端报告的模型标识）；
+- `model_id_requested`（请求的别名）/ `model_id_reported`（服务端报告的模型）/ `model_label`；逐 run 与实验级各一份，`grade.json` 里也有前两个。
 
 ---
 
@@ -898,12 +998,15 @@ python scripts/badcase.py verify
 
 - 本文档已批准；V2-0 完成（`docs/V2-0_SCAN_REPORT.md`, commit `41cbc89`）；
 - P1-0～P1-3 已实现并测试；P1-4 为基本验收；Badcase Registry 已落地（`ce28852`）；
-- Grader V2 已实现并校准到 2.1（`docs/GRADER_V2_DESIGN.md` §18）；
+- Grader V2 已实现并校准到 2.2（`docs/GRADER_V2_DESIGN.md` §18–§19）；
 - **第一批测量修正已实现（2026-12-05）**：见上文各节；DNS required evidence 的 blocker 已修（§4.6）；
 - `pilot-v1.4` 与 `af06501` 保持不变；
 - 第一批测量修正已合入 main；**dry run**（`eval/replay/dry-run-v2.1/`）与 **18 次 smoke**（`eval/replay/smoke-18-v2.1/`）已完成，
   接线检查全部通过；
-- **下一步：与用户决定 §4.7 的口径问题 → 才谈 Stage 1 72 runs**；
-- Stage 1 的 72 runs 未启动；Langfuse 不接。
+- **§4.7 的口径已决定（B，Grader 2.2）**：主指标 `diagnosis_success` / `team_evidence_coverage`，门槛三条，读法与功效已预注册；
+- v1.4 在 2.2 下重新校准（`eval/replay/grader-v2.2/pilot-v1.4/`）：24/24，恒等式成立，旧指标无变动；不是重新基线；
+- `eval/replay/dry-run-v2/` 的原始 run 文件（report / trace / observations）已按用户指示移出仓库，保留 README / summary / manifest / grade；
+- **下一步：Grader 2.2 的 18 次 smoke（`eval/replay/smoke-18-v2.2/`）→ 通过后跑 Stage 1 72 runs（先 24 个，检查，再 48 个）**；
+- Langfuse 不接。
 
 **最终叙事目标**：不是证明 Multi-Agent 一定赢，而是回答“在什么任务条件下，Memory、Handoff、Compaction、Verifier 和专业工具分别产生什么收益、付出什么成本”。

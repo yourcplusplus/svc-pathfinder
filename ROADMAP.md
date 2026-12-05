@@ -85,11 +85,17 @@ polish (P1/P2 below) is **not** complete; optional Phases 5–6 are not counted.
    - merged to main; dry run (`eval/replay/dry-run-v2.1/`) and the 18-run
      smoke (`eval/replay/smoke-18-v2.1/`, wiring check only, not a baseline)
      pass every wiring check: 18/18 completed, no INFRA, no retry.
-   - **Open before Stage 1 (user decision, `docs/EVALUATION_V2_DESIGN.md`
-     §4.7):** under strict citation the required closure is 0.167 / 0.333 /
-     0.333 on the smoke. For `full_multi` every miss is evidence another
-     specialist collected but no finding cites. The 72 runs do not start
-     until it is decided what the primary metric measures.
+   - **Decided (2026-12-05, grader 2.2, `docs/EVALUATION_V2_DESIGN.md`
+     §4.7):** diagnosis and evidence are now measured apart. Primary
+     metrics: `diagnosis_success` (no evidence requirement) and
+     `team_evidence_coverage` (required kinds any agent collected, no
+     citation needed). `citation_coverage` is report quality, reported
+     only. Gate: both >= 0.95 on all three profiles and team-coverage
+     max-min < 0.05. Calibration on the frozen v1.4 runs: 24/24, the
+     closure/citation identity holds (`eval/replay/grader-v2.2/pilot-v1.4/`).
+     Power analysis (`scripts/stage1_power_analysis.py`): under the
+     behaviour seen so far the gate does not trigger; it needs
+     near-perfect runs from all three profiles.
 6. P2 runtime: explicit tool_call/decision/compaction trace events,
    Compaction Retention metric, LLM triage/plan, parallel specialist fan-out.
 7. Optional Phase 5 ReflectRAG, Phase 6 Kind.

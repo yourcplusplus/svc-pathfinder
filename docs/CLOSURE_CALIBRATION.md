@@ -1,6 +1,7 @@
 # Evidence Closure 口径校准
 
 > 状态：**校准完成，等待口径确认。** 本轮不跑 Stage 1，不改 Grader 实现，不改 Agent 行为。
+> **2026-12-05 更新**：Stage 1 主指标已改为 `diagnosis_success` + `team_evidence_coverage`（Grader 2.2，`EVALUATION_V2_DESIGN.md` §4.7）。本文的 `required_evidence_closure` 口径原样保留，作为引用质量指标；下文“Stage 1 主指标”的说法是当时的决定。
 > 基线：分支 `grader-v2`，commit `bae72b5`；v1.4 冻结结果未修改。
 > 输入：6 个 Regression + 8 个 Coverage 的 `process-label`；24 个 v1.4 run 的离线回放；`eval/grader_v2.py` 的当前映射。
 
@@ -343,7 +344,8 @@ v1.4 的 trace 没有 `cited_evidence_ids`，所以**不能**在新口径下重�
 `UNAVAILABLE` 排除（结果不变：required 21/24，`eval/replay/grader-v2.1/pilot-v1.4/`），**不是重新基线**。
 新口径下的第一批数字来自 dry run 与 18 次 smoke，正式数字来自 Stage 1。
 
-在已提交的 dry-run 产物（`eval/replay/dry-run-v2/`，pilot C5 × 3 Profiles）上按新 Grader 重算，只作量级参考：
+在已提交的 dry-run 产物（`eval/replay/dry-run-v2/`，pilot C5 × 3 Profiles）上按新 Grader 重算，只作量级参考
+（原始 run 文件已于 2026-12-05 移出仓库，只留 summary / manifest / grade；下表是当时的重算结果）：
 
 | run | 旧口径 closure / efficiency | 严格引用 closure / efficiency |
 |---|---|---|

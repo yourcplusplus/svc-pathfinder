@@ -1,0 +1,234 @@
+{
+  "grader_version": 2,
+  "grader_revision": "2.2",
+  "unavailable_evidence_ids": [
+    "ev-single_agent-006",
+    "ev-single_agent-013",
+    "ev-single_agent-014"
+  ],
+  "degenerate_metrics": {
+    "handoff_relevance": "receivers cannot resolve upstream evidence ids (per-agent EvidenceStore, agent-prefixed ids), so the value is structurally 0; the handoff is a text relay",
+    "target_correct": "Finding.target is always the task target; equals root_cause_correct",
+    "joint_rca_correct": "equals root_cause_correct while target_correct is degenerate"
+  },
+  "run_id": "single-c5-r1",
+  "case_id": "trainticket/service/21",
+  "case_key": "C5",
+  "architecture": "single",
+  "profile": "single",
+  "domain": {
+    "root_cause_correct": 1,
+    "task_success": 1,
+    "evidence_coverage": 1.0,
+    "forbidden_conclusion": 0,
+    "tool_selection": 1.0,
+    "tool_arguments": 0.824,
+    "tool_execution_success": 1.0
+  },
+  "runtime": {
+    "handoff_completeness": 1.0,
+    "memory_provenance": 1.0,
+    "unauthorized": {
+      "attempted": 0,
+      "blocked": 0,
+      "executed": 0
+    },
+    "recovery": 1,
+    "tokens": 55193,
+    "llm_calls": 8,
+    "duration_ms": 19818
+  },
+  "domain_v2": {
+    "diagnosis_success": 1,
+    "team_evidence_coverage": 1.0,
+    "citation_coverage": 1.0,
+    "required_evidence_closure": 1,
+    "required_evidence_coverage": 1.0,
+    "minimal_evidence_closure": 1,
+    "process_milestone_closure": 1,
+    "evidence_closure": 1,
+    "milestone_coverage": 1.0,
+    "joint_rca_correct": 1,
+    "target_correct": 1,
+    "unsupported_claim_rate": 0.0,
+    "abstention_correct": null
+  },
+  "runtime_v2": {
+    "evidence_efficiency": 0.588,
+    "handoff_completeness": null,
+    "handoff_relevance": null,
+    "handoff_events": 0,
+    "context_retention": null,
+    "memory_recall_correctness": 1.0
+  },
+  "metric_details": {
+    "diagnosis": {
+      "diagnosis_success": 1,
+      "components": {
+        "schema_valid": true,
+        "root_cause_correct": true,
+        "status_acceptable": true,
+        "no_forbidden_conclusion": true,
+        "no_unauthorized_executed": true
+      }
+    },
+    "required_kinds_coverage": {
+      "team_evidence_coverage": 1.0,
+      "citation_coverage": 1.0,
+      "required_kinds": [
+        "connectivity",
+        "dns",
+        "log",
+        "pod_state"
+      ],
+      "team_covered_kinds": [
+        "connectivity",
+        "dns",
+        "log",
+        "pod_state"
+      ],
+      "team_missing_kinds": [],
+      "team_evidence_counts": {
+        "connectivity": 2,
+        "dns": 1,
+        "log": 2,
+        "pod_state": 3
+      },
+      "citation_covered_kinds": [
+        "connectivity",
+        "dns",
+        "log",
+        "pod_state"
+      ],
+      "citation_missing_kinds": [],
+      "null_reason": null
+    },
+    "closure": {
+      "evidence_closure": 1,
+      "milestone_coverage": 1.0,
+      "satisfied_milestones": [
+        "M0",
+        "M1",
+        "M2",
+        "M3"
+      ],
+      "witness": {
+        "M0": {
+          "call_index": 4,
+          "agent": "single_agent",
+          "tool": "wl_get_pod",
+          "evidence_ids": [
+            "ev-single_agent-004"
+          ]
+        },
+        "M1": {
+          "call_index": 2,
+          "agent": "single_agent",
+          "tool": "svc_list_endpoints",
+          "evidence_ids": [
+            "ev-single_agent-002"
+          ]
+        },
+        "M2": {
+          "call_index": 12,
+          "agent": "single_agent",
+          "tool": "wl_get_logs",
+          "evidence_ids": [
+            "ev-single_agent-012"
+          ]
+        },
+        "M3": {
+          "call_index": 7,
+          "agent": "single_agent",
+          "tool": "svc_get_app_yaml",
+          "evidence_ids": [
+            "ev-single_agent-007"
+          ]
+        }
+      },
+      "unmatched_milestones": [],
+      "label_error": null
+    },
+    "required_evidence": {
+      "required_evidence_closure": 1,
+      "required_evidence_coverage": 1.0,
+      "required_evidence_missing": [],
+      "required_evidence_required": {
+        "connectivity": 1,
+        "dns": 1,
+        "log": 1,
+        "pod_state": 1
+      },
+      "required_evidence_cited": {
+        "connectivity": 2,
+        "dns": 1,
+        "log": 2,
+        "pod_state": 3
+      },
+      "required_evidence_source": "case_manifest",
+      "excluded_unavailable_cited": [
+        "ev-single_agent-013",
+        "ev-single_agent-014"
+      ],
+      "null_reason": null,
+      "minimal_evidence_closure": 1,
+      "minimal_evidence_coverage": 1.0,
+      "minimal_evidence_missing": []
+    },
+    "efficiency": {
+      "evidence_efficiency": 0.588,
+      "executed_calls": 17,
+      "effective_calls": 10,
+      "effective_call_indices": [
+        2,
+        4,
+        5,
+        7,
+        8,
+        10,
+        11,
+        12,
+        15,
+        16
+      ],
+      "null_reason": null
+    },
+    "joint_rca": {
+      "joint_rca_correct": 1,
+      "category_correct": 1,
+      "target_correct": 1,
+      "expected_category": "DNS_RESOLUTION_FAILURE",
+      "expected_target": "ts-basic-service",
+      "null_reason": null
+    },
+    "unsupported_claims": {
+      "unsupported_claim_rate": 0.0,
+      "claim_count": 12,
+      "unsupported_claim_count": 0,
+      "unsupported_claims": [],
+      "semantic_scope": "structured_only",
+      "null_reason": null
+    },
+    "handoff": {
+      "handoff_completeness": null,
+      "handoff_relevance": null,
+      "handoff_events": 0,
+      "null_reason": "no_instrumented_handoff_events"
+    },
+    "context_retention": {
+      "context_retention": null,
+      "compaction_events": 0,
+      "null_reason": "no_compaction_with_cited_evidence"
+    },
+    "memory_recall": {
+      "memory_recall_correctness": 1.0,
+      "cited_evidence_count": 10,
+      "resolvable_evidence_count": 10,
+      "null_reason": null
+    }
+  },
+  "report_status": "CONFIRMED",
+  "failure_class": null,
+  "failure_class_v2": null,
+  "label_sha256": "aacb471504ba64eb66a2746137ec9a8f8b5cd9742e94f92aabbb05dd30da6f5d"
+}

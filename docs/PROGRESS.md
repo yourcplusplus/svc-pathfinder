@@ -45,8 +45,11 @@ $ .venv/bin/python -m pytest -q
 | Stage 1 runner | done | `eval/stage1.py`：失败策略、熔断、脏树、续跑守卫、顺序轮转、本地 badcase、重试成本；`tests/test_stage1.py` |
 | dry run（新口径） | done | `eval/replay/dry-run-v2.1/`：C5 × 3 Profiles，3/3 completed，接线检查全过；Vanilla 用 `net_get_dns_config` 的 `dns` 证据闭合 |
 | 18 次 smoke | done | `eval/replay/smoke-18-v2.1/`：6 pilot × 3 Profiles × 1，18/18 completed，接线检查全过；不是 baseline |
-| 严格引用下的 closure 口径 | **待用户决定** | smoke 里三 Profile 的严格 closure 为 0.167 / 0.333 / 0.333；`docs/EVALUATION_V2_DESIGN.md` §4.7 |
-| Stage 1 72 runs | **not started** | 等 §4.7 的口径决定 |
+| 主指标口径（诊断与证据分离） | done（用户决定：B） | Grader 2.2：`diagnosis_success` / `team_evidence_coverage` 为主指标，`citation_coverage` 只报告；门槛三条；预注册读法、功效分析、模型标注规则；`docs/EVALUATION_V2_DESIGN.md` §4.7 |
+| Grader 2.2 实现 | done | `eval/grader_v2.py`、`eval/aggregate_v2.py`、`eval/stage1.py`（`--stop-after`、`model_id_requested` / `model_id_reported`）；缺输入即 `MetricInputError`；`tests/test_grader_v2_metrics.py` |
+| v1.4 回放（grader 2.2） | done | `eval/replay/grader-v2.2/pilot-v1.4/`：24/24 诊断成功；闭合—引用恒等式零违例；相对 2.1 无指标变动；single C1 三次都未采集 `log`；不是重新基线 |
+| 功效分析 | done | `scripts/stage1_power_analysis.py`：按已有行为门槛触发率 0%，三个都近乎完美时约 69%；24 对 24 分不出 1 个 run 以内的诊断差距 |
+| Stage 1 72 runs | **not started** | 口径已冻结（Grader 2.2）；等 2.2 的 18 次 smoke 通过 |
 
 ## Runtime fixes applied after the first real runs
 

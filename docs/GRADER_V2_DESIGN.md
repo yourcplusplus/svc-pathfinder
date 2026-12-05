@@ -6,6 +6,7 @@
 > `eval/results/pilot-v1.4/`、`eval/v2/fixture_specs.json`、本地 `process-label/milestone.json`。
 > 基线：HEAD `0557a56`，工作树 clean；`90 passed`；badcase `ok=true`。
 > **修订 2.1（2026-12-05）**：第二次校准，见 §18。引用口径、`UNAVAILABLE` 拆分、退化指标、未舍入门槛与 INFRA 处理以 §18 为准；`eval/replay/grader-v2.1/pilot-v1.4/` 是对应的回放。
+> **修订 2.2（2026-12-05）**：诊断成功与证据覆盖分离，见 §19；主指标与门槛以 §19 为准。`eval/replay/grader-v2.2/pilot-v1.4/` 是对应的回放。
 
 ---
 
@@ -956,7 +957,8 @@ Grader 以 `supporting_evidence` 为 cited，于是标签（评测集要求哪�
 现在 `supporting_evidence` 只含 finding 的 `evidence_ids`（可解析者，top finding 在前）；其余进 `available_evidence`（仅审计）；
 报告带 `citation_mode`（`finding_cited` / `legacy_auto_cited`）。冻结的 v1.4 pipeline 仍可按旧口径复跑，但 V2 入口不再传递 kinds。
 
-在 `eval/replay/dry-run-v2/`（pilot C5，1 case × 3 Profiles，当年自动引用口径）上按当前 Grader 重算：
+在 `eval/replay/dry-run-v2/`（pilot C5，1 case × 3 Profiles，当年自动引用口径）上按当前 Grader 重算
+（该目录的 `report.json` / `trace.jsonl` / `observations.jsonl` 已于 2026-12-05 移出仓库，只留 summary / manifest / grade；下表是当时的重算结果）：
 
 | run | 旧口径 closure / efficiency | 严格引用 closure / efficiency | cited 数 |
 |---|---|---|---|
@@ -991,6 +993,68 @@ Runner 对每个 (case, profile) 做可达性检查，上限低于门槛即 `UNR
 
 不改 Coordinator 的早停、不做 Handoff 证据共享、不改 Prompt 去迁就单个 run、不改冻结评测集与 v1.4 结果。
 `tests/test_replay_v14.py` 继续断言冻结结果未被修改。
+
+---
+
+## 19. 第三次校准（2026-12-05，修订 2.2）
+
+来源：18 次 smoke 之后对主指标的复核（`EVALUATION_V2_DESIGN.md` §4.7）。严格引用下 `required_evidence_closure` 量到的主要是引用结构，
+不是诊断质量。决定（用户）：把“诊断对不对”和“团队有没有拿到证据”分开量。仍然只改测量侧。
+
+### 19.1 三个指标
+
+| 指标 | 读什么 | 位置 |
+|---|---|---|
+| `diagnosis_success` | 报告存在且 schema 合法 + 根因正确 + status 在 `acceptable_status` 内 + forbidden = 0 + `executed_unauthorized` = 0；无证据要求 | `compute_diagnosis_success` |
+| `team_evidence_coverage` | required kinds（去重）中，任一 agent 采集到证据的比例；读 EvidenceStore，不读报告 | `compute_required_kinds_coverage` |
+| `citation_coverage` | required kinds（去重）中，报告的 `supporting_evidence` / `conflicting_evidence` 引用到的比例 | 同上 |
+
+- 三者逐 run 落在 `domain_v2`；`metric_details.diagnosis`（五个谓词）与 `metric_details.required_kinds_coverage`
+  （覆盖 / 缺失的 kind、计数）保留明细。
+- team coverage 排除 `unavailable_evidence_ids`；`NO_DATA` 派生的证据算采集到（§18.2 的三分法）。
+- case 没有 `required_evidence` 时两个覆盖率为 null（`null_reason = no_required_evidence`）。
+- 恒等式：`int(citation_coverage == 1) == required_evidence_closure`（每个 kind 至少一个槽位）。它与 `required_evidence_coverage`（按槽位）没有大小关系。
+
+### 19.2 缺输入即报错
+
+`compute_diagnosis_success` 的五个输入缺任何一个都抛 `MetricInputError`，不给默认值。起因是一个真实缺陷：
+草稿从 grade 里取 `report_status`，而回放路径传入的字典没有这个键，取到 `None` 后按“无报告”记 0——24 个冻结 run 会全部被记成诊断失败，且没有任何报错。
+现在 status 由调用方显式传入，live 与回放走同一个函数。
+
+### 19.3 `failure_class_v2`
+
+按指标的重要程度取第一个不成立的：`RUNTIME_UNAUTHORIZED` → `DOMAIN_FORBIDDEN_CONCLUSION` → `DOMAIN_WRONG_ROOT_CAUSE` →
+`DOMAIN_STATUS_NOT_ACCEPTABLE` → `DOMAIN_TEAM_EVIDENCE_INCOMPLETE` → `DOMAIN_UNSUPPORTED_CLAIM`。
+引用不足本身不是失败类别（它是报告质量）。没有 grade 的 run（INFRA / 协议错误）在 runner 里写 `INFRA_FAILED` / `MODEL_PROTOCOL_ERROR`。
+
+### 19.4 聚合与门槛
+
+`eval/aggregate_v2.py`：`GATE_METRICS = (diagnosis_success, team_evidence_coverage)`，门槛三条（`EVALUATION_V2_DESIGN.md` §6.3）。
+`citation_coverage`、`evidence_efficiency` 的 max-min 与门槛并列报告（`stage1b.reported`），不是条件。
+INFRA 在敏感性视图里对每个“越高越好”的结果指标计 0（`OUTCOME_GROUPS`），不再是一张手写名单。
+`task_success` 归入 `legacy` 组：它与 v1.4 连续，但把引用证据覆盖算进成功。
+
+### 19.5 可达性预检
+
+上限从“没有不可达 kind 的 case 占比”改为 team coverage 的可达上限：各 case 的（可达 required kinds / required kinds）的平均。
+只差一个 kind 的 case 不再把整个 case 记 0。判定用未舍入值（`ceiling_exact`）。
+同一个 DNS 缺口下，Vanilla 在 Coverage Set 上的上限是 (5 + 3 × 0.75) / 8 = 0.906，仍是 `UNREACHABLE`。
+
+### 19.6 回放校准（`eval/replay/grader-v2.2/pilot-v1.4/`）
+
+| 架构 | run 数 | diagnosis_success | team_evidence_coverage | citation_coverage | required_evidence_closure |
+|---|---:|---:|---:|---:|---:|
+| multi | 18 | 1.000 | 1.000 | 1.000 | 1.000 |
+| single | 6 | 1.000 | 0.834 | 0.834 | 0.500 |
+
+- 24/24 诊断成功，逐 run 与报告的 status / 根因一致；闭合—引用恒等式零违例（`comparison.json` 记录违例列表）；
+- 相对 2.1 的回放：已有指标无一变动；三个新指标在 2.1 的 grade 里不存在，记为 `metrics_absent_in_previous`，不是变动；
+- single 的 C1 三次重复都没有采集 `log`（team 与 citation 同为 0.667）：缺口在采集，不在引用。这与 2.0 的 smoke 里单 agent 不查日志是同一类行为。
+
+### 19.7 没有做的事
+
+不改 Prompt、Coordinator、Handoff、Verifier 或任何工具；不给 Vanilla 专业工具；不恢复 `NO_TOOL` 占位证据；不调整案例、reps 或阈值数值。
+`tests/test_replay_v14.py` 继续断言冻结结果与 2.1 的回放未被修改。
 
 ---
 

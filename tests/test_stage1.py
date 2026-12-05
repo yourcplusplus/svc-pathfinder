@@ -17,6 +17,11 @@ import svc_pathfinder
 from svc_pathfinder.config import RuntimeConfig
 from svc_pathfinder.eval import runner as eval_runner
 from svc_pathfinder.eval import stage1
+from svc_pathfinder.eval.aggregate_v2 import (
+    STAGE1B_THRESHOLDS,
+    aggregate_stage1,
+    decide_stage1b,
+)
 from svc_pathfinder.eval.badcase import BadcaseRegistry
 from svc_pathfinder.eval.manifest import sha256_file
 from svc_pathfinder.llm import LLMHTTPError, LLMTimeoutError
@@ -495,28 +500,77 @@ def test_reachability_catches_the_gap_the_old_dns_config_kind_left_for_vanilla(m
         },
         "H6": _context(backend, DNS_CASE),
     }
-    reach = stage1.reachability(contexts, list(PROFILES))
+    # The Coverage Set shape: five plain cases and three DNS cases.
+    reach = stage1.reachability({**contexts, "H7": contexts["H6"], "H8": contexts["H6"]}, list(PROFILES))
 
     assert reach["status"] == "UNREACHABLE"
     assert reach["unreachable_profiles"] == ["vanilla"]
     vanilla = reach["profiles"]["vanilla"]
-    assert vanilla["ceiling"] == 5 / 6  # one DNS case in six; on the Coverage Set it is 5/8
-    assert vanilla["unreachable_required_kinds"] == {"H6": ["dns"]}
+    # Each DNS case can still reach 3 of its 4 kinds: (5 + 3 x 0.75) / 8.
+    assert vanilla["ceiling"] == 0.906
+    assert vanilla["ceiling_exact"] == pytest.approx(0.90625)
+    assert vanilla["blocked_cases"] == 3
+    assert vanilla["unreachable_required_kinds"] == {
+        "H6": ["dns"],
+        "H7": ["dns"],
+        "H8": ["dns"],
+    }
     assert reach["profiles"]["enhanced_single"]["ceiling"] == 1.0
+    assert (
+        "vanilla {'H6': ['dns'], 'H7': ['dns'], 'H8': ['dns']}"
+        in stage1._unreachable_detail(reach)
+    )
+
+
+def test_reachability_still_reports_a_gap_that_only_just_clears_the_floor(monkeypatch):
+    # The pilot shape (one DNS case in six): (5 + 0.75) / 6 = 0.958 is above the
+    # floor, so the experiment may start, but the blocked case is not hidden.
+    monkeypatch.setattr(NetGetDnsConfig, "evidence_kind", EvidenceKind.POD_STATE)
+    backend = _SnapshotLikeBackend(FIXTURES / "selector_mismatch")
+    contexts = {
+        **{
+            f"H{index}": _context(backend, ["service_config", "endpoint_state", "log"], f"H{index}")
+            for index in (1, 2, 3, 4, 5)
+        },
+        "H6": _context(backend, DNS_CASE),
+    }
+    reach = stage1.reachability(contexts, ["vanilla", "enhanced_single"])
+    assert reach["status"] == "ok"
+    vanilla = reach["profiles"]["vanilla"]
+    assert vanilla["ceiling"] == 0.958
+    assert (vanilla["blocked_cases"], vanilla["unreachable_required_kinds"]) == (
+        1,
+        {"H6": ["dns"]},
+    )
     assert "vanilla {'H6': ['dns']}" in stage1._unreachable_detail(reach)
 
 
-def test_reachability_counts_one_blocked_case_out_of_eight_as_below_the_gate():
+def test_reachability_ceiling_is_the_reachable_share_of_required_kinds():
     backend = _SnapshotLikeBackend(FIXTURES / "selector_mismatch")
     plain = ["service_config", "endpoint_state", "log"]
-    contexts = {
-        f"H{index}": _context(backend, plain + (["event"] if index == 6 else []), f"H{index}")
-        for index in range(1, 9)
-    }
-    reach = stage1.reachability(contexts, ["vanilla"])
 
-    # wl_get_events is a stub on this backend: the event kind cannot be cited.
-    assert reach["profiles"]["vanilla"]["ceiling"] == 7 / 8
+    def cases(*blocked):
+        return {
+            f"H{index}": _context(
+                backend, plain + (["event"] if index in blocked else []), f"H{index}"
+            )
+            for index in range(1, 9)
+        }
+
+    # wl_get_events is a stub on this backend: the event kind can never be
+    # collected. One case of eight losing one of four kinds leaves a route above
+    # the floor: (7 + 0.75) / 8.
+    reach = stage1.reachability(cases(6), ["vanilla"])
+    assert reach["profiles"]["vanilla"]["ceiling"] == 0.969
+    assert reach["profiles"]["vanilla"]["blocked_cases"] == 1
+    assert reach["status"] == "ok"
+    assert reach["unreachable_profiles"] == []
+    assert reach["matrix"][5]["ceiling"] == 0.75
+
+    # Two such cases do not: (6 + 2 x 0.75) / 8.
+    reach = stage1.reachability(cases(6, 7), ["vanilla"])
+    assert reach["profiles"]["vanilla"]["ceiling"] == 0.938
+    assert reach["status"] == "UNREACHABLE"
     assert reach["unreachable_profiles"] == ["vanilla"]
 
 
@@ -603,7 +657,7 @@ async def test_stage1_runs_every_profile_and_writes_v2_artifacts(workspace, monk
         assert manifest["profile_flags"]["tool_profile"] == (
             "raw" if profile == "vanilla" else "professional"
         )
-        assert manifest["grader_version"] == 2 and manifest["grader_revision"] == "2.1"
+        assert manifest["grader_version"] == 2 and manifest["grader_revision"] == "2.2"
         assert manifest["budget_scope"] == "task"
         assert manifest["budget_profile"] == {
             "scope": "task",
@@ -623,6 +677,10 @@ async def test_stage1_runs_every_profile_and_writes_v2_artifacts(workspace, monk
         assert isinstance(manifest["e2e_latency_ms"], int)
         assert manifest["random_seed"] is None
         assert manifest["response_models"] == ["served-v3"]
+        assert (manifest["model_id_requested"], manifest["model_id_reported"]) == (
+            "scripted-model",
+            "served-v3",
+        )
         assert grade["grader_version"] == 2 and grade["profile"] == profile
         assert grade["stage1"]["experiment_membership"] == MEMBERSHIP[profile]
         assert grade["stage1"]["outcome"] == "completed"
@@ -631,6 +689,14 @@ async def test_stage1_runs_every_profile_and_writes_v2_artifacts(workspace, monk
         )
         assert grade["domain_v2"]["required_evidence_closure"] == 1
         assert grade["domain_v2"]["process_milestone_closure"] == 1
+        assert grade["domain_v2"]["diagnosis_success"] == 1
+        assert grade["domain_v2"]["team_evidence_coverage"] == 1
+        assert grade["domain_v2"]["citation_coverage"] == 1
+        # The grade carries the model identity on its own: it is what gets committed.
+        assert (grade["stage1"]["model_id_requested"], grade["stage1"]["model_id_reported"]) == (
+            "scripted-model",
+            "served-v3",
+        )
     # Every prompt an agent of the profile reads is hashed into its run manifest.
     vanilla = _read(_run_dir(workspace, "vanilla-t1-r1") / "manifest.json")
     assert set(vanilla["agent_prompts"]) == {"vanilla_agent"}
@@ -647,6 +713,13 @@ async def test_stage1_runs_every_profile_and_writes_v2_artifacts(workspace, monk
         {"rep": 2, "order": ["enhanced_single", "full_multi", "vanilla"]},
     ]
     assert experiment["agent_prompts"]["full_multi"] == multi["agent_prompts"]
+    assert experiment["model_id_requested"] == "scripted-model"
+    assert experiment["model_id_reported"] == "served-v3"
+    assert experiment["model_label"] == "served-v3"
+    assert summary["experiment"]["model_id_requested"] == "scripted-model"
+    assert summary["experiment"]["model_id_reported"] == "served-v3"
+    assert summary["experiment"]["model_label"] == "served-v3"
+    assert summary["experiment"]["served_models"] == ["served-v3"]
     assert experiment["runtime_config"]["wall_clock_seconds"] == 90
     assert experiment["llm_client_timeout_seconds"] == 120
     assert experiment["infra_call_latency_ms"] == 60_000
@@ -780,6 +853,8 @@ async def test_persistent_transport_error_is_marked_infra_and_stays_marked(works
     assert grade["stage1"]["infra_kind"] == "provider_unavailable"
     assert grade["domain"]["task_success"] is None  # nothing was measured
     assert grade["domain_v2"]["required_evidence_closure"] is None
+    assert grade["domain_v2"]["diagnosis_success"] is None
+    assert grade["domain_v2"]["team_evidence_coverage"] is None
     assert grade["stage1"]["attempts"] == 3
     assert _read(run_dir / "error.json")["attempts"][0]["kind"] == "llm_error"
     assert first["infra_runs"] == [
@@ -805,7 +880,8 @@ async def test_persistent_transport_error_is_marked_infra_and_stays_marked(works
     assert aggregate["infra"]["run_ids"] == ["full_multi-t1-r1"]
     # Sensitivity: the marked run counts as a failure (one graded success, one zero).
     assert (
-        aggregate["sensitivity"]["infra_as_failure"]["values"]["task_success"]["full_multi"] == 0.5
+        aggregate["sensitivity"]["infra_as_failure"]["values"]["diagnosis_success"]["full_multi"]
+        == 0.5
     )
     assert _read(workspace.out / "manifest.json")["status"] == "complete"
 
@@ -911,12 +987,19 @@ async def test_http_400_is_a_scored_run_outcome_and_two_in_a_row_abort(workspace
     assert grade["domain"]["task_success"] == 0
     assert grade["domain"]["root_cause_correct"] == 0
     assert grade["domain_v2"]["required_evidence_closure"] == 0
+    # A scored outcome: zero on the primary metrics too, not a silent gap.
+    assert grade["domain_v2"]["diagnosis_success"] == 0
+    assert grade["domain_v2"]["team_evidence_coverage"] == 0
+    assert grade["domain_v2"]["citation_coverage"] is None
     assert grade["runtime_v2"]["evidence_efficiency"] is None
     assert grade["stage1"]["http_status"] == 400
     assert 'invalid "tool_calls[0].id"' in grade["stage1"]["error"]
     assert stage1.run_state(_run_dir(workspace, "vanilla-t1-r1")) == "model_protocol_error"
     # Scored in the primary metrics as a failure, not hidden in a side block.
     assert summary["aggregate"]["profiles"]["vanilla"]["metrics"]["task_success"]["mean"] == 0.0
+    assert (
+        summary["aggregate"]["profiles"]["vanilla"]["metrics"]["diagnosis_success"]["mean"] == 0.0
+    )
     assert "sensitivity" not in summary["aggregate"]
     assert [row["badcase_id"] for row in summary["badcases"]] == ["BC-001", "BC-002"]
 
@@ -1237,6 +1320,115 @@ def test_breaker_counts_consecutive_failures_per_cause_and_resets_on_a_graded_ru
     assert breaker.note("model_protocol_error") == "2 consecutive runs model_protocol_error"
     assert breaker.note("fatal") == "fatal failure"
     assert stage1.CircuitBreaker().note("unknown-state") is None
+
+
+@pytest.mark.asyncio
+async def test_stop_after_starts_at_most_n_runs_and_leaves_the_plan_resumable(
+    workspace, monkeypatch
+):
+    """A checkpoint: the pre-registered plan is kept, only the start is deferred."""
+    harness = Harness(monkeypatch)
+    first = await _run(workspace, stop_after=4)
+
+    # Plan order is case -> rep -> profile, so these are the first four entries.
+    assert harness.calls == [
+        "vanilla-t1-r1",
+        "enhanced_single-t1-r1",
+        "full_multi-t1-r1",
+        "enhanced_single-t1-r2",
+    ]
+    assert (first["run_counts"]["complete"], first["run_counts"]["pending"]) == (4, 2)
+    assert first["abort"] is None
+    assert first["stopped_after"] == {"limit": 4, "started": 4, "remaining": 2}
+    assert first["aggregate"]["stage1b"]["complete"] is False
+    assert first["aggregate"]["stage1b"]["triggered"] is None
+    experiment = _read(workspace.out / "manifest.json")
+    assert experiment["status"] == "incomplete"
+    assert experiment["overrides"] == {}  # the same pre-registered plan
+    assert len(experiment["run_plan"]) == 6
+    assert experiment["invocations"][-1]["stop_after"] == 4
+    text = (workspace.out / "summary.md").read_text()
+    assert (
+        "**Stopped on request** after 4 new run(s) (`--stop-after 4`); 2 planned run(s) not "
+        "started. Incomplete: the gate is not decided and nothing here is a result." in text
+    )
+    assert "**Verdict: not decided (incomplete data)**" in text
+
+    # A plain invocation resumes; the four finished runs are not paid for again.
+    second = await _run(workspace)
+    assert sorted(harness.calls) == sorted(
+        [
+            "vanilla-t1-r1",
+            "enhanced_single-t1-r1",
+            "full_multi-t1-r1",
+            "enhanced_single-t1-r2",
+            "full_multi-t1-r2",
+            "vanilla-t1-r2",
+        ]
+    )
+    assert (second["run_counts"]["complete"], second["run_counts"]["resumed"]) == (6, 4)
+    assert second["run_counts"]["pending"] == 0
+    assert second["stopped_after"] is None
+    assert second["aggregate"]["stage1b"]["complete"] is True
+    assert _read(workspace.out / "manifest.json")["status"] == "complete"
+
+
+@pytest.mark.asyncio
+async def test_stop_after_larger_than_the_plan_is_not_a_stop(workspace, monkeypatch):
+    Harness(monkeypatch)
+    summary = await _run(workspace, stop_after=10)
+    assert summary["run_counts"]["complete"] == 6
+    assert summary["stopped_after"] is None
+    with pytest.raises(ValueError, match="stop_after must be >= 1"):
+        await _run(workspace, stop_after=0, out_dir=workspace.out.parent / "elsewhere")
+
+
+@pytest.mark.asyncio
+async def test_grade_json_alone_is_enough_to_aggregate(workspace, monkeypatch):
+    """Only grades are committed next to the summary: each must stand on its own."""
+    Harness(monkeypatch)
+    summary = await _run(workspace)
+    grades = [_read(path) for path in sorted((workspace.out / "runs").glob("*/grade.json"))]
+    assert len(grades) == 6
+    assert aggregate_stage1(grades, expected_runs_per_profile=2) == summary["aggregate"]
+    for grade in grades:
+        assert grade["report_status"] in ("CONFIRMED", "PROBABLE")
+        assert grade["grader_revision"] == "2.2"
+        assert grade["runtime"]["unauthorized"]["executed"] == 0
+        assert grade["domain"]["forbidden_conclusion"] == 0
+        assert grade["metric_details"]["required_kinds_coverage"]["team_covered_kinds"] == [
+            "service_config"
+        ]
+        assert (grade["stage1"]["model_id_requested"], grade["stage1"]["model_id_reported"]) == (
+            "scripted-model",
+            None,
+        )
+
+
+def test_stage_config_and_code_agree_on_the_gate():
+    stage_config = stage1.load_stage_config()
+    gate = stage_config["stage1b_gate"]
+    thresholds = {
+        name: gate[name]
+        for name in (
+            "diagnosis_success_min",
+            "team_evidence_coverage_min",
+            "team_evidence_coverage_spread_max",
+        )
+    }
+    assert thresholds == STAGE1B_THRESHOLDS
+    assert set(gate["not_conditions"]) == {
+        "citation_coverage",
+        "evidence_efficiency",
+        "process_milestone_closure",
+    }
+    assert decide_stage1b({}, thresholds=thresholds)["thresholds"] == STAGE1B_THRESHOLDS
+    primary = stage_config["primary_comparison"]
+    assert (primary["baseline"], primary["treatment"], primary["floor"]) == (
+        "enhanced_single",
+        "full_multi",
+        "vanilla",
+    )
 
 
 @pytest.mark.asyncio

@@ -52,16 +52,38 @@
     "compaction_mode": "deterministic for Full; LLM compaction is a later experiment"
   },
   "primary_metrics": [
-    "evidence_closure",
+    "diagnosis_success",
+    "team_evidence_coverage",
     "evidence_efficiency"
   ],
   "secondary_metrics": [
-    "task_success",
+    "citation_coverage",
+    "required_evidence_closure",
+    "process_milestone_closure",
     "root_cause_correct",
+    "task_success",
     "unsupported_claim_rate",
     "forbidden_conclusion",
     "tokens_per_task",
     "tool_calls_per_task",
     "e2e_latency_ms"
-  ]
+  ],
+  "stage1b_gate": {
+    "diagnosis_success_min": 0.95,
+    "team_evidence_coverage_min": 0.95,
+    "team_evidence_coverage_spread_max": 0.05,
+    "decided_on": "unrounded per-profile means (run -> mean over reps -> mean over cases), all three profiles",
+    "not_conditions": [
+      "citation_coverage",
+      "evidence_efficiency",
+      "process_milestone_closure"
+    ]
+  },
+  "primary_comparison": {
+    "experiment": "A",
+    "baseline": "enhanced_single",
+    "treatment": "full_multi",
+    "floor": "vanilla",
+    "note": "A isolates decomposition at equal tools and budget; Experiment 0 (vanilla vs full_multi) differs in tools and architecture and is reported as the floor"
+  }
 }

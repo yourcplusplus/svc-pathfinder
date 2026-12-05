@@ -405,8 +405,20 @@ def response_models(run) -> list[str]:
             for event in run.session.events
             if event.type == "run_end"
             for model in (event.payload.get("response_models") or [])
+            if model
         }
     )
+
+
+def single_model(models) -> str | None:
+    """The one model name in ``models``, or None when there are none or several.
+
+    ``model_id_reported`` must be a name the provider actually served. Several
+    distinct names in one run or one experiment is a fact to flag, not to
+    average away, so it resolves to None and the list is kept next to it.
+    """
+    ordered = sorted({model for model in models if model})
+    return ordered[0] if len(ordered) == 1 else None
 
 
 # ── local data ────────────────────────────────────────────────────────────────
@@ -513,16 +525,20 @@ def producible_kinds(profile_name: str, backend) -> dict[str, list[str]]:
 def reachability(contexts: dict[str, CaseContext], profiles: list[str]) -> dict[str, Any]:
     """Which required kinds each (case, profile) can produce on this backend.
 
-    A required kind with no producing tool can never be cited, so that case can
-    never reach closure 1. A profile's ceiling is the share of its cases with no
-    such kind; below the Stage 1b closure floor the profile cannot pass the gate
-    whatever the model does, and the experiment must not start.
+    A required kind with no producing tool can never be collected, so the case
+    can never reach team coverage 1. A profile's ceiling is the highest
+    ``team_evidence_coverage`` it can attain: the mean over its cases of the
+    reachable share of required kinds. Below the Stage 1b floor the profile
+    cannot pass the gate whatever the model does, and the experiment must not
+    start. (The spread condition adds nothing: a profile above the floor can
+    always sit at the floor, where the spread is zero.)
     """
-    floor = STAGE1B_THRESHOLDS["required_evidence_closure_min"]
+    floor = STAGE1B_THRESHOLDS["team_evidence_coverage_min"]
     matrix: list[dict[str, Any]] = []
     by_profile: dict[str, Any] = {}
     for profile in profiles:
         blocked: dict[str, list[str]] = {}
+        shares: list[float] = []
         for key, ctx in sorted(contexts.items()):
             producible = producible_kinds(profile, ctx.backend)
             required = sorted(
@@ -531,6 +547,8 @@ def reachability(contexts: dict[str, CaseContext], profiles: list[str]) -> dict[
             unreachable = [kind for kind in required if not producible.get(kind)]
             if unreachable:
                 blocked[key] = unreachable
+            share = (len(required) - len(unreachable)) / len(required) if required else 0.0
+            shares.append(share)
             matrix.append(
                 {
                     "case_key": key,
@@ -538,11 +556,15 @@ def reachability(contexts: dict[str, CaseContext], profiles: list[str]) -> dict[
                     "required": required,
                     "producible": {kind: sorted(producible.get(kind, ())) for kind in required},
                     "unreachable": unreachable,
+                    "ceiling": round(share, 3),
                 }
             )
         total = len(contexts)
+        ceiling = sum(shares) / total if total else None
         by_profile[profile] = {
-            "ceiling": (total - len(blocked)) / total if total else None,
+            # The gate compares unrounded values; the rounded one is for display.
+            "ceiling": round(ceiling, 3) if ceiling is not None else None,
+            "ceiling_exact": ceiling,
             "cases": total,
             "blocked_cases": len(blocked),
             "unreachable_required_kinds": blocked,
@@ -550,7 +572,7 @@ def reachability(contexts: dict[str, CaseContext], profiles: list[str]) -> dict[
     unreachable_profiles = sorted(
         profile
         for profile, entry in by_profile.items()
-        if entry["ceiling"] is not None and entry["ceiling"] < floor - GATE_EPSILON
+        if entry["ceiling_exact"] is not None and entry["ceiling_exact"] < floor - GATE_EPSILON
     )
     return {
         "threshold": floor,
@@ -628,6 +650,9 @@ def experiment_manifest(
         {
             "grader_version": 2,
             "grader_revision": GRADER_REVISION,
+            # The alias sent to the provider. model_id_reported / model_label are
+            # added once runs exist and the provider has named what served them.
+            "model_id_requested": model_id,
             "stage_config": stage_config,
             "stage_config_sha256": sha256_file(stage_config_path),
             "hard_set_id": case_manifest.get("version"),
@@ -768,6 +793,8 @@ def run_manifest(
             "hard_set_sha256": experiment["hard_set_sha256"],
             "label_sha256": ctx.label_sha256,
             "agent_prompts": prompt_hashes(item.profile),
+            "model_id_requested": model_id,
+            "model_id_reported": single_model(response_models(run)),
             "response_models": response_models(run),
             "stage_config_sha256": experiment["stage_config_sha256"],
             "repeats": experiment["repeats"],
@@ -824,8 +851,10 @@ def check_run_artifacts(run_dir: Path, profile_name: str) -> dict[str, Any]:
         "grade_ok": (
             grade.get("grader_version") == 2
             and grade.get("profile") == profile_name
-            and "required_evidence_closure" in (grade.get("domain_v2") or {})
+            and "diagnosis_success" in (grade.get("domain_v2") or {})
+            and "team_evidence_coverage" in (grade.get("domain_v2") or {})
             and "evidence_efficiency" in (grade.get("runtime_v2") or {})
+            and manifest.get("model_id_requested") is not None
         ),
         "within_budget": within,
         "trace": dict(types),
@@ -926,6 +955,9 @@ def ungraded_record(
         },
         "runtime": {"unauthorized": {"executed": None}},
         "domain_v2": {
+            "diagnosis_success": zero_or_none,
+            "team_evidence_coverage": zero_or_none,
+            "citation_coverage": None,
             "required_evidence_closure": zero_or_none,
             "required_evidence_coverage": None,
             "minimal_evidence_closure": None,
@@ -1141,6 +1173,8 @@ async def execute_run(
             "stage_config_sha256": experiment["stage_config_sha256"],
             "reported_root_cause": root.category.value if root is not None else None,
             "agent_errors": _agent_errors(run),
+            "model_id_requested": model_id,
+            "model_id_reported": single_model(response_models(run)),
             "response_models": response_models(run),
             "budget_used": used_budget(run),
             "cost": cost_metrics(used_budget(run), e2e_latency_ms),
@@ -1176,6 +1210,9 @@ def compact_row(grade: dict[str, Any]) -> dict[str, Any]:
         "infra_kind": meta.get("infra_kind"),
         "report_status": grade.get("report_status"),
         "reported_root_cause": meta.get("reported_root_cause"),
+        "diagnosis_success": domain_v2.get("diagnosis_success"),
+        "team_evidence_coverage": domain_v2.get("team_evidence_coverage"),
+        "citation_coverage": domain_v2.get("citation_coverage"),
         "task_success": domain.get("task_success"),
         "root_cause_correct": domain.get("root_cause_correct"),
         "required_evidence_closure": domain_v2.get("required_evidence_closure"),
@@ -1253,9 +1290,18 @@ async def run_stage1(
     allow_dirty: bool = False,
     retry_infra: bool = False,
     export_committable_to: str | Path | None = None,
+    stop_after: int | None = None,
     log=print,
 ) -> dict[str, Any]:
+    """Run the plan to a graded directory per run, or to a recorded terminal state.
+
+    ``stop_after`` starts at most that many new runs in this invocation and then
+    stops cleanly: the experiment stays incomplete, the gate is not decided,
+    and a later invocation resumes the rest of the same plan.
+    """
     load_env()
+    if stop_after is not None and stop_after < 1:
+        raise ValueError(f"stop_after must be >= 1, got {stop_after}")
     model_id = model_id or os.getenv("SVCPATH_MODEL_ID", "")
     base_url = base_url or os.getenv("SVCPATH_BASE_URL", "https://api.openai.com/v1")
     api_key = api_key or os.getenv("SVCPATH_API_KEY", "")
@@ -1298,11 +1344,12 @@ async def run_stage1(
         raise ValueError("preflight failed: " + "; ".join(check["problems"]))
     reach = reachability(contexts, resolved_profiles)
     if reach["status"] == "UNREACHABLE":
-        # A required kind with no producing tool caps closure below the gate:
-        # the experiment could not answer its question, so it does not start.
+        # A required kind with no producing tool caps team coverage below the
+        # gate: the experiment could not answer its question, so it does not start.
         message = (
             f"UNREACHABLE: a required evidence kind has no producing tool for "
-            f"{reach['unreachable_profiles']} (closure ceiling below {reach['threshold']}); "
+            f"{reach['unreachable_profiles']} "
+            f"(team_evidence_coverage ceiling below {reach['threshold']}); "
             f"fix the tool set or the required kinds before running: {_unreachable_detail(reach)}"
         )
         log(message)
@@ -1419,6 +1466,7 @@ async def run_stage1(
     infra_failed_attempts = 0
     breaker = CircuitBreaker()
     served_models: set[str] = set()
+    started_runs = 0
     budget_profiles = {name: task_budget_profile(name, config) for name in resolved_profiles}
 
     def accept(grade: dict[str, Any], item: RunPlan, *, fresh: bool) -> str | None:
@@ -1483,6 +1531,13 @@ async def run_stage1(
             )
             continue
 
+        if stop_after is not None and started_runs >= stop_after:
+            log(
+                f"[{index}/{len(plan)}] --stop-after {stop_after} reached; "
+                f"stopping before {item.run_id}"
+            )
+            break
+        started_runs += 1
         outcome = await execute_run(
             item,
             contexts[item.case_key],
@@ -1557,8 +1612,9 @@ async def run_stage1(
             log(
                 f"[{index}/{len(plan)}] {item.run_id} {meta['outcome']} "
                 f"{outcome.grade.get('report_status')} {meta.get('reported_root_cause')} "
-                f"success={outcome.grade['domain']['task_success']} "
-                f"closure={outcome.grade['domain_v2']['required_evidence_closure']} "
+                f"diagnosis={outcome.grade['domain_v2']['diagnosis_success']} "
+                f"team={outcome.grade['domain_v2']['team_evidence_coverage']} "
+                f"citation={outcome.grade['domain_v2']['citation_coverage']} "
                 f"efficiency={outcome.grade['runtime_v2']['evidence_efficiency']} "
                 f"{cost.get('e2e_latency_ms')}ms tokens={cost.get('tokens_per_task')} "
                 f"tools={cost.get('tool_calls_per_task')} attempt={meta['attempts']}"
@@ -1622,10 +1678,20 @@ async def run_stage1(
         and run_counts["needs_attention"] == 0
     )
     status = "aborted" if abort else ("complete" if settled else "incomplete")
+    # Requested is the alias in the request; reported is what the provider says
+    # served it. Results are labelled by the reported model, which is not
+    # necessarily what an older experiment with the same alias was served.
+    model = {
+        "model_id": model_id,
+        "model_id_requested": model_id,
+        "model_id_reported": single_model(served_models),
+        "model_label": single_model(served_models) or model_id,
+    }
     summary = {
         "experiment": {
             "experiment_id": EXPERIMENT_ID,
-            "model_id": model_id,
+            **model,
+            "served_models": sorted(served_models),
             "temperature": config.temperature,
             "git_commit": git_commit,
             "stage_config_sha256": experiment["stage_config_sha256"],
@@ -1648,6 +1714,11 @@ async def run_stage1(
             "this_invocation_seconds": wall_clock,
         },
         "abort": abort,
+        "stopped_after": (
+            {"limit": stop_after, "started": started_runs, "remaining": run_counts["pending"]}
+            if stop_after is not None and run_counts["pending"]
+            else None
+        ),
         "errors": errors,
         "infra_runs": infra_runs,
         "needs_attention": attention,
@@ -1685,12 +1756,14 @@ async def run_stage1(
             "git_commit": git_commit,
             "run_counts": run_counts,
             "aborted": bool(abort),
+            "stop_after": stop_after,
         }
     )
     manifest_path.write_text(
         json.dumps(
             {
                 **experiment,
+                **model,
                 # A resumed experiment keeps the start of its first invocation.
                 "started_at": (previous or {}).get("started_at") or experiment["started_at"],
                 "status": status,
@@ -1756,6 +1829,12 @@ def main() -> None:
         default=None,
         help="copy summary/manifest/grades/attempts to this directory",
     )
+    parser.add_argument(
+        "--stop-after",
+        type=int,
+        default=None,
+        help="start at most N new runs, then stop cleanly; a later invocation resumes the plan",
+    )
     args = parser.parse_args()
     badcase_root = False if args.badcase_root == "" else args.badcase_root
 
@@ -1776,6 +1855,7 @@ def main() -> None:
             allow_dirty=args.allow_dirty,
             retry_infra=args.retry_infra,
             export_committable_to=args.export_committable,
+            stop_after=args.stop_after,
             log=lambda message: print(message, flush=True),
         )
     )

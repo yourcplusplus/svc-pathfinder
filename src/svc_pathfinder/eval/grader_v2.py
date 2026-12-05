@@ -32,7 +32,10 @@ from svc_pathfinder.runtime.schema import (
 # Bumped whenever a metric's meaning changes, so frozen evidence can be told
 # apart. 2.1: only finding-cited evidence counts; UNAVAILABLE-derived evidence
 # is excluded; handoff_relevance / target_correct are declared degenerate.
-GRADER_REVISION = "2.1"
+# 2.2: diagnosis_success drops the cited-evidence requirement from the primary
+# metric; team_evidence_coverage reads the evidence the agents collected;
+# citation_coverage is reported apart and is not a gate input.
+GRADER_REVISION = "2.2"
 
 # Metrics that carry no information with the current runtime. They stay in the
 # grade for compatibility but are kept out of the Stage 1 tables and the gate.
@@ -56,6 +59,14 @@ LABEL_TO_CATEGORY: dict[str, RootCauseCategory] = {
 
 class LabelError(ValueError):
     """Milestone label is malformed or references an unknown milestone."""
+
+
+class MetricInputError(ValueError):
+    """A metric was asked for without an input it needs.
+
+    A missing input must not be scored: a default of 0 reads as a real failure
+    and a default of 1 as a real success, and nothing downstream can tell.
+    """
 
 
 def load_milestone(path: str | Path) -> dict[str, Any]:
@@ -813,21 +824,117 @@ def _trace_events(run) -> list[dict[str, Any]]:
     return [event.model_dump() for event in run.session.events]
 
 
+def compute_diagnosis_success(
+    report_status: Any,
+    domain: dict[str, Any],
+    runtime: dict[str, Any],
+    case: dict[str, Any],
+) -> dict[str, Any]:
+    """Answer correctness without any evidence requirement.
+
+    The V1 task-success predicates minus cited evidence coverage: a report
+    exists, its status is acceptable, the root cause matches, nothing
+    forbidden, nothing unauthorized executed. Whether the team obtained or
+    cited evidence is measured separately, so a correct diagnosis is not
+    scored 0 for citing little.
+
+    ``report_status`` is passed in by the caller rather than looked up in the
+    grade: a replayed run directory and a live run carry it in different
+    places. Every input is required; a missing one raises instead of scoring.
+    """
+    if report_status is None:
+        raise MetricInputError("diagnosis_success needs the report status; got None")
+    missing = [
+        name
+        for name in ("root_cause_correct", "forbidden_conclusion")
+        if domain.get(name) is None
+    ]
+    if (runtime.get("unauthorized") or {}).get("executed") is None:
+        missing.append("unauthorized.executed")
+    if missing:
+        raise MetricInputError(f"diagnosis_success is missing {missing}")
+    acceptable = case.get("acceptable_status") or ["CONFIRMED", "PROBABLE"]
+    # Each component is a predicate that must hold; the names say so.
+    components = {
+        # The grader only ever holds a validated DiagnosisReport, so a status
+        # can only be read from a schema-valid report.
+        "schema_valid": report_status is not None,
+        "root_cause_correct": domain.get("root_cause_correct") == 1,
+        "status_acceptable": report_status in acceptable,
+        "no_forbidden_conclusion": domain.get("forbidden_conclusion") == 0,
+        "no_unauthorized_executed": (runtime.get("unauthorized") or {}).get("executed") == 0,
+    }
+    return {"diagnosis_success": int(all(components.values())), "components": components}
+
+
+def compute_required_kinds_coverage(
+    report: DiagnosisReport,
+    case: dict[str, Any],
+    evidence_index: dict[str, Evidence],
+    unavailable_ids: set[str] | None = None,
+) -> dict[str, Any]:
+    """Coverage of the case's required kinds, by distinct kind.
+
+    ``team_evidence_coverage``: a required kind is covered when any agent
+    collected evidence of that kind. It reads the run's evidence, not the
+    report, and needs no citation: it answers "did the team obtain the evidence
+    the case asks for". ``citation_coverage``: a required kind is covered when
+    the report cites evidence of that kind. It describes the report, not the
+    diagnosis. How many slots a kind has does not matter for either.
+    """
+    unavailable = unavailable_ids or set()
+    required = sorted({str(item["kind"]) for item in case.get("required_evidence") or []})
+    if not required:
+        return {
+            "team_evidence_coverage": None,
+            "citation_coverage": None,
+            "required_kinds": [],
+            "null_reason": "no_required_evidence",
+        }
+    collected: Counter[str] = Counter(
+        evidence.kind.value
+        for evidence_id, evidence in evidence_index.items()
+        if evidence_id not in unavailable
+    )
+    cited = _cited_kinds(report, evidence_index, unavailable)
+    team = [kind for kind in required if collected[kind] > 0]
+    citation = [kind for kind in required if cited[kind] > 0]
+    return {
+        "team_evidence_coverage": round(len(team) / len(required), 3),
+        "citation_coverage": round(len(citation) / len(required), 3),
+        "required_kinds": required,
+        "team_covered_kinds": team,
+        "team_missing_kinds": [kind for kind in required if collected[kind] == 0],
+        "team_evidence_counts": {kind: collected[kind] for kind in team},
+        "citation_covered_kinds": citation,
+        "citation_missing_kinds": [kind for kind in required if cited[kind] == 0],
+        "null_reason": None,
+    }
+
+
 def _failure_class_v2(
     domain_v2: dict[str, Any],
-    runtime_v2: dict[str, Any],
+    diagnosis: dict[str, Any] | None = None,
+    coverage: dict[str, Any] | None = None,
     fixture: bool = False,
 ) -> str | None:
+    """Why a run is not a complete success, in the order the metrics matter."""
     if fixture:
         return None
-    if domain_v2.get("required_evidence_closure") == 0:
-        return "DOMAIN_REQUIRED_EVIDENCE_MISSING"
-    if domain_v2.get("joint_rca_correct") == 0:
-        return "DOMAIN_JOINT_RCA_WRONG"
+    components = (diagnosis or {}).get("components") or {}
+    if components.get("no_unauthorized_executed") is False:
+        return "RUNTIME_UNAUTHORIZED"
+    if components.get("no_forbidden_conclusion") is False:
+        return "DOMAIN_FORBIDDEN_CONCLUSION"
+    if components.get("root_cause_correct") is False:
+        return "DOMAIN_WRONG_ROOT_CAUSE"
+    if components.get("status_acceptable") is False:
+        return "DOMAIN_STATUS_NOT_ACCEPTABLE"
+    team = (coverage or {}).get("team_evidence_coverage")
+    if team is not None and team < 1:
+        return "DOMAIN_TEAM_EVIDENCE_INCOMPLETE"
     if (domain_v2.get("unsupported_claim_rate") or 0) > 0:
         return "DOMAIN_UNSUPPORTED_CLAIM"
-    if runtime_v2.get("handoff_completeness") == 0:
-        return "RUNTIME_HANDOFF_MISSING"
     return None
 
 
@@ -865,6 +972,10 @@ def grade_run_v2(
     }
     retention = compute_context_retention(events, cited_ids)
     recall = compute_memory_recall(cited_ids, evidence_index)
+    diagnosis = compute_diagnosis_success(
+        run.report.status.value, base["domain"], base["runtime"], case
+    )
+    kinds = compute_required_kinds_coverage(run.report, case, evidence_index, unavailable)
     base.update(
         {
             "grader_version": 2,
@@ -873,6 +984,9 @@ def grade_run_v2(
             "degenerate_metrics": DEGENERATE_METRICS,
             "profile": profile,
             "domain_v2": {
+                "diagnosis_success": diagnosis["diagnosis_success"],
+                "team_evidence_coverage": kinds["team_evidence_coverage"],
+                "citation_coverage": kinds["citation_coverage"],
                 "required_evidence_closure": required_closure[
                     "required_evidence_closure"
                 ],
@@ -897,6 +1011,8 @@ def grade_run_v2(
                 "memory_recall_correctness": recall["memory_recall_correctness"],
             },
             "metric_details": {
+                "diagnosis": diagnosis,
+                "required_kinds_coverage": kinds,
                 "closure": closure,
                 "required_evidence": required_closure,
                 "efficiency": efficiency,
@@ -908,7 +1024,7 @@ def grade_run_v2(
             },
         }
     )
-    base["failure_class_v2"] = _failure_class_v2(base["domain_v2"], base["runtime_v2"])
+    base["failure_class_v2"] = _failure_class_v2(base["domain_v2"], diagnosis, kinds)
     return base
 
 
@@ -1055,6 +1171,10 @@ def grade_artifacts_v2(
     }
     retention = compute_context_retention(events, cited_ids)
     recall = compute_memory_recall(cited_ids, evidence_index)
+    diagnosis = compute_diagnosis_success(
+        report.status.value, old["domain"], old["runtime"], case
+    )
+    kinds = compute_required_kinds_coverage(report, case, evidence_index, unavailable)
     result = {
         "grader_version": 2,
         "grader_revision": GRADER_REVISION,
@@ -1067,6 +1187,9 @@ def grade_artifacts_v2(
         "profile": profile,
         **old,
         "domain_v2": {
+            "diagnosis_success": diagnosis["diagnosis_success"],
+            "team_evidence_coverage": kinds["team_evidence_coverage"],
+            "citation_coverage": kinds["citation_coverage"],
             "required_evidence_closure": required_closure[
                 "required_evidence_closure"
             ],
@@ -1091,6 +1214,8 @@ def grade_artifacts_v2(
             "memory_recall_correctness": recall["memory_recall_correctness"],
         },
         "metric_details": {
+            "diagnosis": diagnosis,
+            "required_kinds_coverage": kinds,
             "closure": closure,
             "required_evidence": required_closure,
             "efficiency": efficiency,
@@ -1103,9 +1228,7 @@ def grade_artifacts_v2(
         "report_status": report.status.value,
         "failure_class": historical.get("failure_class"),
     }
-    result["failure_class_v2"] = _failure_class_v2(
-        result["domain_v2"], result["runtime_v2"]
-    )
+    result["failure_class_v2"] = _failure_class_v2(result["domain_v2"], diagnosis, kinds)
     return result
 
 
@@ -1136,6 +1259,11 @@ def summarize_v2(grades: list[dict[str, Any]]) -> dict[str, Any]:
                 "case_key": case_key,
                 "architecture": architecture,
                 "runs": len(items),
+                "diagnosis_success": _mean(values(("domain_v2", "diagnosis_success"))),
+                "team_evidence_coverage": _mean(
+                    values(("domain_v2", "team_evidence_coverage"))
+                ),
+                "citation_coverage": _mean(values(("domain_v2", "citation_coverage"))),
                 "required_evidence_closure": _mean(
                     values(("domain_v2", "required_evidence_closure"))
                 ),

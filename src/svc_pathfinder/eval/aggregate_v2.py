@@ -26,12 +26,18 @@ EXPERIMENTS: dict[str, tuple[str, str]] = {
     "A": ("enhanced_single", "full_multi"),
 }
 STAGE1B_THRESHOLDS: dict[str, float] = {
-    "task_success_min": 0.95,
-    "required_evidence_closure_min": 0.95,
-    "required_evidence_closure_spread_max": 0.05,
-    "evidence_efficiency_spread_max": 0.05,
+    "diagnosis_success_min": 0.95,
+    "team_evidence_coverage_min": 0.95,
+    "team_evidence_coverage_spread_max": 0.05,
 }
-GATE_METRICS = ("task_success", "required_evidence_closure", "evidence_efficiency")
+GATE_METRICS = ("diagnosis_success", "team_evidence_coverage")
+# max-min across profiles, printed next to the gate and deliberately not a
+# condition. evidence_efficiency shows whether coverage was bought by calling
+# every tool; citation_coverage describes the report, not the diagnosis.
+REPORTED_SPREAD_METRICS = ("evidence_efficiency", "citation_coverage")
+# Groups whose higher-is-better metrics are outcomes: an INFRA run is scored 0
+# on each of them in the sensitivity view.
+OUTCOME_GROUPS = frozenset({"primary", "citation", "process", "result", "legacy"})
 GATE_EPSILON = 1e-9
 OUTCOME_INFRA = "infra_failed"
 
@@ -56,7 +62,8 @@ INERT_METRICS: dict[str, str] = {
 class MetricSpec:
     name: str
     path: tuple[str, ...]
-    group: str  # primary | result | safety | auxiliary | runtime | cost
+    # primary | citation | process | result | legacy | safety | auxiliary | runtime | cost
+    group: str
     higher_is_better: bool | None
     digits: int = 3
 
@@ -74,25 +81,35 @@ def _cost(name: str, digits: int = 1) -> MetricSpec:
 # Fixture-only metrics (abstention, false-positive rate) are not listed: public
 # Coverage Set cases have no abstention or no-fault ground truth.
 METRICS: tuple[MetricSpec, ...] = (
-    _ratio(
-        "required_evidence_closure", ("domain_v2", "required_evidence_closure"), "primary", True
-    ),
+    # Primary. The Stage 1b gate reads the first two; evidence_efficiency is
+    # reported next to them and is not a condition.
+    _ratio("diagnosis_success", ("domain_v2", "diagnosis_success"), "primary", True),
+    _ratio("team_evidence_coverage", ("domain_v2", "team_evidence_coverage"), "primary", True),
     _ratio("evidence_efficiency", ("runtime_v2", "evidence_efficiency"), "primary", True),
-    _ratio("task_success", ("domain", "task_success"), "result", True),
+    # Citation quality: what the report cites. Required kinds all cited / by
+    # slot / by kind. They describe the report, never the diagnosis.
+    _ratio(
+        "required_evidence_closure", ("domain_v2", "required_evidence_closure"), "citation", True
+    ),
+    _ratio(
+        "required_evidence_coverage", ("domain_v2", "required_evidence_coverage"), "citation", True
+    ),
+    _ratio("citation_coverage", ("domain_v2", "citation_coverage"), "citation", True),
+    # Process, reported only.
+    _ratio(
+        "process_milestone_closure", ("domain_v2", "process_milestone_closure"), "process", True
+    ),
+    _ratio("milestone_coverage", ("domain_v2", "milestone_coverage"), "process", True),
     _ratio("root_cause_correct", ("domain", "root_cause_correct"), "result", True),
+    # V1 task_success keeps the cited-evidence requirement (coverage >= 0.75).
+    # Reported for continuity with v1.4; not a Stage 1 metric.
+    _ratio("task_success", ("domain", "task_success"), "legacy", True),
     _ratio("unsupported_claim_rate", ("domain_v2", "unsupported_claim_rate"), "safety", False),
     _ratio("forbidden_conclusion", ("domain", "forbidden_conclusion"), "safety", False),
     _ratio("unauthorized_executed", ("runtime", "unauthorized", "executed"), "safety", False),
     _ratio(
         "minimal_evidence_closure", ("domain_v2", "minimal_evidence_closure"), "auxiliary", True
     ),
-    _ratio(
-        "process_milestone_closure", ("domain_v2", "process_milestone_closure"), "auxiliary", True
-    ),
-    _ratio(
-        "required_evidence_coverage", ("domain_v2", "required_evidence_coverage"), "auxiliary", True
-    ),
-    _ratio("milestone_coverage", ("domain_v2", "milestone_coverage"), "auxiliary", True),
     _ratio("context_retention", ("runtime_v2", "context_retention"), "runtime", True),
     _ratio(
         "memory_recall_correctness", ("runtime_v2", "memory_recall_correctness"), "runtime", True
@@ -106,7 +123,9 @@ METRICS: tuple[MetricSpec, ...] = (
 )
 METRIC_BY_NAME: dict[str, MetricSpec] = {spec.name: spec for spec in METRICS}
 # Counted as zero for an INFRA run in the sensitivity view.
-FAILURE_METRICS = (*GATE_METRICS, "root_cause_correct")
+FAILURE_METRICS = tuple(
+    spec.name for spec in METRICS if spec.group in OUTCOME_GROUPS and spec.higher_is_better
+)
 
 
 def cost_metrics(budget_used: dict[str, Any] | None, e2e_latency_ms: int | None) -> dict[str, Any]:
@@ -257,6 +276,7 @@ def aggregate_stage1(
                 "conditions": gate["conditions"],
                 "values": gate["values"],
                 "spreads": gate["spreads"],
+                "reported": gate.get("reported"),
                 "notes": gate["notes"],
             }
         }
@@ -406,14 +426,14 @@ def decide_stage1b(
     thresholds: dict[str, float] | None = None,
     expected_runs_per_profile: int | None = None,
 ) -> dict[str, Any]:
-    """Evaluate the pre-registered Stage 1b trigger (all four conditions at once).
+    """Evaluate the pre-registered Stage 1b trigger (all three conditions at once).
 
     Means are read unrounded (``mean_exact``, falling back to ``mean``).
     ``triggered`` is ``None`` when the data is incomplete: the gate is not decided
     on a partial experiment, but the per-condition outcome is still reported.
     """
     limits = thresholds or STAGE1B_THRESHOLDS
-    success, closure, efficiency = GATE_METRICS
+    success, team = GATE_METRICS
 
     def profile_mean(profile: str, metric: str) -> float | None:
         stat = profile_out.get(profile, {}).get("metrics", {}).get(metric, {})
@@ -439,18 +459,14 @@ def decide_stage1b(
             return None
         return max(present) - min(present)
 
-    closure_spread = spread(closure)
-    efficiency_spread = spread(efficiency)
+    team_spread = spread(team)
     conditions = {
-        "task_success_floor": all_at_least(success, limits["task_success_min"]),
-        "required_evidence_closure_floor": all_at_least(
-            closure, limits["required_evidence_closure_min"]
+        "diagnosis_success_floor": all_at_least(success, limits["diagnosis_success_min"]),
+        "team_evidence_coverage_floor": all_at_least(
+            team, limits["team_evidence_coverage_min"]
         ),
-        "required_evidence_closure_spread": below(
-            closure_spread, limits["required_evidence_closure_spread_max"]
-        ),
-        "evidence_efficiency_spread": below(
-            efficiency_spread, limits["evidence_efficiency_spread_max"]
+        "team_evidence_coverage_spread": below(
+            team_spread, limits["team_evidence_coverage_spread_max"]
         ),
     }
     # INFRA runs are not in the primary means but are accounted for: an
@@ -471,21 +487,32 @@ def decide_stage1b(
             "gate not decided"
         )
     for profile in profiles:
-        stat = profile_out.get(profile, {}).get("metrics", {}).get(efficiency, {})
-        valid = int(stat.get("n_runs_valid", 0))
         marked = int(profile_out.get(profile, {}).get("infra_runs", 0))
-        if expected_runs_per_profile is not None and valid < expected_runs_per_profile:
-            marked_note = (
-                f"; {marked} marked INFRA excluded from primary, see sensitivity" if marked else ""
-            )
-            notes.append(
-                f"{profile}: {efficiency} valid runs {valid} < {expected_runs_per_profile} "
-                f"({int(stat.get('n_runs_null', 0))} null excluded, not imputed{marked_note})"
-            )
+        for metric in GATE_METRICS:
+            stat = profile_out.get(profile, {}).get("metrics", {}).get(metric, {})
+            valid = int(stat.get("n_runs_valid", 0))
+            if expected_runs_per_profile is not None and valid < expected_runs_per_profile:
+                marked_note = (
+                    f"; {marked} marked INFRA excluded from primary, see sensitivity"
+                    if marked
+                    else ""
+                )
+                notes.append(
+                    f"{profile}: {metric} valid runs {valid} < {expected_runs_per_profile} "
+                    f"({int(stat.get('n_runs_null', 0))} null excluded, not imputed{marked_note})"
+                )
     for metric in GATE_METRICS:
         for profile, value in values[metric].items():
             if value is None:
                 notes.append(f"{profile}: {metric} is null")
+    reported: dict[str, float | None] = {}
+    for metric in REPORTED_SPREAD_METRICS:
+        per_profile = [profile_mean(p, metric) for p in profiles]
+        reported[metric] = (
+            None
+            if any(value is None for value in per_profile)
+            else max(per_profile) - min(per_profile)
+        )
     return {
         "triggered": all(conditions.values()) if complete else None,
         "complete": complete,
@@ -496,11 +523,12 @@ def decide_stage1b(
             for metric, per_profile in values.items()
         },
         "values_exact": values,
-        "spreads": {
-            closure: _rounded(closure_spread, 3),
-            efficiency: _rounded(efficiency_spread, 3),
+        "spreads": {team: _rounded(team_spread, 3)},
+        "spreads_exact": {team: team_spread},
+        "reported": {
+            "spreads": {metric: _rounded(value, 3) for metric, value in reported.items()},
+            "spreads_exact": reported,
         },
-        "spreads_exact": {closure: closure_spread, efficiency: efficiency_spread},
         "notes": notes,
     }
 
@@ -526,33 +554,51 @@ def _gate_table(gate: dict[str, Any]) -> list[str]:
     values = gate.get("values_exact") or gate.get("values") or {}
     spreads = gate.get("spreads_exact") or gate.get("spreads") or {}
     limits = gate.get("thresholds") or STAGE1B_THRESHOLDS
-    success, closure, efficiency = GATE_METRICS
+    success, team = GATE_METRICS
     checks = (
         (
-            "task_success_floor",
-            f"all profiles `{success}` >= {limits['task_success_min']}",
+            "diagnosis_success_floor",
+            f"all profiles `{success}` >= {limits['diagnosis_success_min']}",
             _fmt_profile_values(values.get(success), 4),
         ),
         (
-            "required_evidence_closure_floor",
-            f"all profiles `{closure}` >= {limits['required_evidence_closure_min']}",
-            _fmt_profile_values(values.get(closure), 4),
+            "team_evidence_coverage_floor",
+            f"all profiles `{team}` >= {limits['team_evidence_coverage_min']}",
+            _fmt_profile_values(values.get(team), 4),
         ),
         (
-            "required_evidence_closure_spread",
-            f"`{closure}` max-min < {limits['required_evidence_closure_spread_max']}",
-            _fmt(spreads.get(closure), 4),
-        ),
-        (
-            "evidence_efficiency_spread",
-            f"`{efficiency}` max-min < {limits['evidence_efficiency_spread_max']}",
-            _fmt(spreads.get(efficiency), 4),
+            "team_evidence_coverage_spread",
+            f"`{team}` max-min < {limits['team_evidence_coverage_spread_max']}",
+            _fmt(spreads.get(team), 4),
         ),
     )
     lines = ["| Condition | Value | Met |", "|---|---|---|"]
     for name, label, shown in checks:
         lines.append(f"| {label} | {shown} | {_fmt(conditions.get(name))} |")
+    reported = ((gate.get("reported") or {}).get("spreads_exact")) or {}
+    if reported:
+        lines += ["", "Reported next to the gate, not conditions:"]
+        lines += [f"- `{metric}` max-min: {_fmt(value, 4)}" for metric, value in reported.items()]
     return lines
+
+
+def _model_line(experiment: dict[str, Any]) -> str:
+    """The model as requested and as the provider reports serving it."""
+    temperature = experiment.get("temperature")
+    requested = experiment.get("model_id_requested") or experiment.get("model_id")
+    served = experiment.get("served_models") or []
+    if len(served) == 1:
+        return (
+            f"- Model: requested alias `{requested}`, served as `{served[0]}` "
+            f"(results are labelled by the served model; temperature {temperature})"
+        )
+    if not served:
+        return f"- Model: requested alias `{requested}` (temperature {temperature})"
+    return (
+        f"- Model: requested alias `{requested}`, served by more than one model "
+        f"({', '.join(f'`{name}`' for name in served)}); no single model label "
+        f"(temperature {temperature})"
+    )
 
 
 def _verdict(gate: dict[str, Any]) -> str:
@@ -596,7 +642,7 @@ def render_stage1_md(summary: dict[str, Any]) -> str:
     lines = [
         title,
         "",
-        f"- Model: `{experiment.get('model_id')}` (temperature {experiment.get('temperature')})",
+        _model_line(experiment),
         (
             f"- Git commit: `{experiment.get('git_commit')}`; stage config sha256 "
             f"`{experiment.get('stage_config_sha256')}`"
@@ -624,6 +670,13 @@ def render_stage1_md(summary: dict[str, Any]) -> str:
         lines.append(
             f"- **ABORTED** at `{abort.get('run_id')}`: {abort.get('reason')} "
             f"({abort.get('pending', 0)} planned runs not started)"
+        )
+    stopped = summary.get("stopped_after")
+    if stopped:
+        lines.append(
+            f"- **Stopped on request** after {stopped['started']} new run(s) "
+            f"(`--stop-after {stopped['limit']}`); {stopped['remaining']} planned run(s) not "
+            "started. Incomplete: the gate is not decided and nothing here is a result."
         )
     lines += [
         "",
@@ -672,19 +725,20 @@ def render_stage1_md(summary: dict[str, Any]) -> str:
         lines += ["", f"**Verdict: {_verdict(gate)}**"]
         lines += [f"- {note}" for note in gate.get("notes") or []]
     limits = gate.get("thresholds") or STAGE1B_THRESHOLDS
-    floor = limits["required_evidence_closure_min"]
+    floor = limits["team_evidence_coverage_min"]
     blocked = [
         (profile, entry)
         for profile, entry in ((summary.get("reachability") or {}).get("profiles") or {}).items()
-        if entry.get("ceiling") is not None and entry["ceiling"] < floor - GATE_EPSILON
+        if entry.get("ceiling_exact", entry.get("ceiling")) is not None
+        and entry.get("ceiling_exact", entry.get("ceiling")) < floor - GATE_EPSILON
     ]
     if blocked:
         lines += [
             "",
             (
-                "**Structural limit on this backend** — these profiles cannot reach the closure "
-                "floor whatever the model does. A required kind with no producing tool can never "
-                "be cited:"
+                "**Structural limit on this backend** — these profiles cannot reach the "
+                "`team_evidence_coverage` floor whatever the model does. A required kind with "
+                "no producing tool can never be collected:"
             ),
         ]
         for profile, entry in blocked:
@@ -732,13 +786,18 @@ def render_stage1_md(summary: dict[str, Any]) -> str:
         "",
         "## Per-case × profile",
         "",
-        "| Case | Profile | Reps | task_success | root_cause_correct | required_evidence_closure | evidence_efficiency | Reported root cause |",
+        (
+            "| Case | Profile | Reps | diagnosis_success | root_cause_correct | "
+            "team_evidence_coverage | citation_coverage | evidence_efficiency | "
+            "Reported root cause |"
+        ),
         "|---|---|---:|---:|---:|---:|---:|---|",
     ]
     case_columns = (
-        "task_success",
+        "diagnosis_success",
         "root_cause_correct",
-        "required_evidence_closure",
+        "team_evidence_coverage",
+        "citation_coverage",
         "evidence_efficiency",
     )
     for row in aggregate.get("cases") or []:
@@ -781,13 +840,19 @@ def render_stage1_md(summary: dict[str, Any]) -> str:
 
     lines += ["## Runs needing attention", ""]
     rows = summary.get("rows") or []
-    failures = [row for row in rows if row.get("task_success") != 1]
+    failures = [
+        row
+        for row in rows
+        if row.get("outcome") != OUTCOME_INFRA and row.get("diagnosis_success") != 1
+    ]
     lines += _run_lines(
-        "task_success != 1",
+        "diagnosis_success != 1",
         failures,
         lambda row: (
             f"{row.get('report_status')}; reported {row.get('reported_root_cause')}; "
-            f"{row.get('failure_class_v2') or '—'}; {', '.join(row.get('agent_errors') or []) or '—'}; "
+            f"team coverage {_fmt(row.get('team_evidence_coverage'))}; "
+            f"{row.get('failure_class_v2') or '—'}; "
+            f"{', '.join(row.get('agent_errors') or []) or '—'}; "
             f"outcome {row.get('outcome', 'completed')}"
         ),
     )
@@ -829,12 +894,40 @@ def render_stage1_md(summary: dict[str, Any]) -> str:
             "",
         ]
 
+    # What a floor of 0.95 means at this size: a per-run 0/1 metric can only
+    # move in steps of 1 / runs per profile.
+    gate_limits = gate.get("thresholds") or STAGE1B_THRESHOLDS
+    runs_per_profile = max(
+        (
+            int(entry.get("runs", 0)) + int(entry.get("infra_runs", 0))
+            for entry in profile_out.values()
+        ),
+        default=0,
+    )
+    granularity = ""
+    if runs_per_profile:
+        allowed = int(
+            (1 - gate_limits["diagnosis_success_min"]) * runs_per_profile + GATE_EPSILON
+        )
+        granularity = (
+            f"- With {runs_per_profile} runs per profile a per-run 0/1 metric moves in steps of "
+            f"1/{runs_per_profile}: the {gate_limits['diagnosis_success_min']} floor on "
+            f"`diagnosis_success` admits at most {allowed} failed run(s) per profile."
+        )
     lines += [
         "## Notes",
         "",
+        *([granularity] if granularity else []),
         "- Stage 1 is Experiment 0 (vanilla vs full_multi) and A (enhanced_single vs full_multi);",
         "  full_multi runs are shared and counted once.",
-        "- `required_evidence_closure` is the primary closure metric (full case manifest, cited evidence);",
+        "- `diagnosis_success` is the primary metric: a schema-valid report with an acceptable status,",
+        "  the right root cause, nothing forbidden, nothing unauthorized executed. It has no evidence requirement.",
+        "- `team_evidence_coverage` is the primary evidence metric: the share of the case's required kinds",
+        "  that any agent collected. It reads the run, not the report, and needs no citation.",
+        "- `evidence_efficiency` is reported next to the gate and is not a condition.",
+        "- `citation_coverage` and the `required_evidence_*` metrics describe what the report cites.",
+        "  They measure report quality, not diagnostic ability, and are not gate inputs.",
+        "- `task_success` is the V1 metric and keeps its cited-evidence requirement; continuity with v1.4 only.",
         "  `minimal_evidence_closure` and `process_milestone_closure` are reported separately and are not gate inputs.",
         "- `joint_rca_correct`, `target_correct` and the handoff scores are not Stage 1 results:",
     ]
