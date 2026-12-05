@@ -1,8 +1,8 @@
-# SvcPathfinder — Architecture
+# SvcPathfinder — 架构
 
-> Scope: Kubernetes **Service connectivity** only. Read-only. No AIOps platform, no writes.
+> 范围：只做 Kubernetes **Service 连通性**。只读。不是 AIOps 平台，没有写操作。
 
-## 1. System context
+## 1. 系统上下文
 
 ```mermaid
 flowchart LR
@@ -28,21 +28,21 @@ flowchart LR
     R --> O3[INSUFFICIENT_EVIDENCE]
 ```
 
-## 2. Component map
+## 2. 组件地图
 
-| Layer | Module | Responsibility | Status |
+| 层 | 模块 | 职责 | 状态 |
 |---|---|---|---|
-| Contracts | `runtime/schema.py` | Evidence / Finding / Handoff / RouteDecision / DiagnosisReport | done |
-| Loop | `runtime/loop.py` | one loop for 4 agents; tool calls; budget; final schema; JSON repair | done |
-| Guardrails | `runtime/guardrails.py` | capability allowlist, namespace, read-only, schema, budget, timeout, retry, duplicate call | done |
-| Context | `runtime/context.py` | layered assembly, token budget, truncation, deterministic compaction | partial |
-| Memory | `runtime/memory.py` | Working / Session / Knowledge | partial |
-| Tools | `tools/*` | 18 read-only diagnostic tools | done |
-| Adapters | `tools/backends/*` | Fixture object graph; Cloud-OpsBench snapshot | done (snapshot limitations) |
-| Specialists | `specialists/*` | Service / Backend / DNS; Single-Agent baseline | done |
-| Orchestrator | `orchestrator/*` | route, aggregate, verify, report | done (rule-based routing) |
-| Evaluation | `eval/*` | manifest, domain/runtime graders, 24-run runner, summary | done |
-| LLM | `llm.py` | OpenAI-compatible tool-calling client | done |
+| 契约 | `runtime/schema.py` | Evidence / Finding / Handoff / RouteDecision / DiagnosisReport | 完成 |
+| Loop | `runtime/loop.py` | 4 个 Agent 共用一个 loop；工具调用；预算；最终 schema；JSON 修复 | 完成 |
+| Guardrails | `runtime/guardrails.py` | capability allowlist、namespace、只读、schema、预算、超时、重试、重复调用 | 完成 |
+| Context | `runtime/context.py` | 分层组装、token 预算、截断、确定性压缩 | 部分 |
+| Memory | `runtime/memory.py` | Working / Session / Knowledge | 部分 |
+| 工具 | `tools/*` | 18 个只读诊断工具 | 完成 |
+| 适配器 | `tools/backends/*` | Fixture 对象图；Cloud-OpsBench 快照 | 完成（有快照限制） |
+| Specialist | `specialists/*` | Service / Backend / DNS；Single-Agent 基线 | 完成 |
+| 编排 | `orchestrator/*` | 路由、聚合、校验、报告 | 完成（规则路由） |
+| 评测 | `eval/*` | manifest、domain/runtime grader、24-run runner、summary | 完成 |
+| LLM | `llm.py` | OpenAI 兼容的 tool-calling 客户端 | 完成 |
 
 ## 3. Agent loop
 
@@ -67,15 +67,15 @@ stateDiagram-v2
     Stop --> [*]: PARTIAL
 ```
 
-Termination rules:
+终止规则：
 
-1. valid final JSON → `SUCCESS` / `PARTIAL` from the model;
-2. `max_steps` or tool budget reached before final → `STEP_BUDGET_EXHAUSTED` / `TOOL_CALL_BUDGET_EXHAUSTED`;
-3. wall clock or token budget exceeded → `WALL_CLOCK_EXHAUSTED` / `*_TOKEN_BUDGET_EXHAUSTED`;
-4. invalid final JSON → one repair turn, then `MODEL_OUTPUT_INVALID`;
-5. last step always uses `tool_choice=none` so the model must answer.
+1. 合法的最终 JSON → 由模型给出 `SUCCESS` / `PARTIAL`；
+2. 在最终回答前用完 `max_steps` 或工具预算 → `STEP_BUDGET_EXHAUSTED` / `TOOL_CALL_BUDGET_EXHAUSTED`；
+3. 超过墙钟或 token 预算 → `WALL_CLOCK_EXHAUSTED` / `*_TOKEN_BUDGET_EXHAUSTED`；
+4. 最终 JSON 非法 → 一次修复回合，仍失败则 `MODEL_OUTPUT_INVALID`；
+5. 最后一步固定用 `tool_choice=none`，模型必须给出回答。
 
-## 4. Tool execution
+## 4. 工具执行
 
 ```mermaid
 flowchart TD
@@ -102,10 +102,10 @@ flowchart TD
     M --> N[truncated tool message back to LLM]
 ```
 
-All tools are read-only and never shell out. An unauthorized call is recorded with
-`executed=false`; `executed_unauthorized` must stay 0.
+所有工具都是只读的，绝不调用 shell。未授权的调用以 `executed=false` 记录；
+`executed_unauthorized` 必须保持 0。
 
-## 5. Context and memory
+## 5. 上下文与记忆
 
 ```mermaid
 flowchart LR
@@ -127,29 +127,27 @@ flowchart LR
     C -->|digest + tail| A
 ```
 
-| Memory | Content | Lifetime | Write policy |
+| 记忆 | 内容 | 生命周期 | 写入策略 |
 |---|---|---|---|
-| Working | objective, hypotheses, evidence ids, todo, budget | one specialist run | overwrite |
-| Session | append-only TraceEvent + EvidenceStore | one incident | append only |
-| Knowledge | ReflectRAG / runbooks | cross incident | read-only (Phase 5) |
+| Working | 目标、假设、evidence id、todo、预算 | 一次 specialist 运行 | 覆盖 |
+| Session | 追加式 TraceEvent + EvidenceStore | 一次事故 | 只追加 |
+| Knowledge | ReflectRAG / runbooks | 跨事故 | 只读（Phase 5） |
 
-Cross-agent context: `SpecialistTask` carries the target Service and `target_port`.
-After each specialist, the Coordinator builds a full `HandoffPacket`
-(`HandoffBuilder.from_results`) and appends a `handoff` trace event; the next
-specialist receives confirmed facts, evidence ids, open questions and
-contradictions. See `tests/test_handoff.py`.
+跨 Agent 上下文：`SpecialistTask` 携带目标 Service 与 `target_port`。
+每个 specialist 结束后，Coordinator 构建完整的 `HandoffPacket`
+（`HandoffBuilder.from_results`）并追加一个 `handoff` trace 事件；下一个 specialist
+收到已确认事实、evidence id、未决问题和冲突。见 `tests/test_handoff.py`。
 
-Context compression today:
+当前的上下文压缩：
 
-- token estimate: `len(text) // 4`; threshold 75% of the context window;
-- tool output: 2,000 chars in context; serialized output > 50 KiB is spilled to
-  `artifacts/<run>/<agent>-<tool>-<sha>.bin` with sha256 and `artifact_ref`;
-- compaction: keep system + task + last 8 history messages; deterministic digest of dropped history (objective, tools, first lines, evidence ids);
-- WorkingMemory digest is injected into the context for `enhanced_single` and
-  `full_multi` profiles;
-- **not yet**: LLM summarization fallback, provider tokenizer, Knowledge Memory.
+- token 估算：`len(text) // 4`；阈值是 context window 的 75%；
+- 工具输出：上下文中保留 2,000 字符；序列化输出超过 50 KiB 时落盘到
+  `artifacts/<run>/<agent>-<tool>-<sha>.bin`，带 sha256 和 `artifact_ref`；
+- 压缩：保留 system + task + 最近 8 条历史消息；对被丢弃的历史做确定性 digest（目标、工具、首行、evidence id）；
+- WorkingMemory digest 会注入 `enhanced_single` 与 `full_multi` 的上下文；
+- **尚未做**：LLM 摘要兜底、provider 专用 tokenizer、Knowledge Memory。
 
-## 6. Evidence and report
+## 6. 证据与报告
 
 ```mermaid
 flowchart LR
@@ -165,46 +163,44 @@ flowchart LR
     I --> R
 ```
 
-Required evidence by category:
+按故障类别的必需证据：
 
-| Category | Required kinds |
+| 类别 | 必需 kind |
 |---|---|
-| `SERVICE_SELECTOR_MISMATCH` | `service_config`, `endpoint_state` |
-| `SERVICE_PORT_MISMATCH` | `service_config`, `endpoint_state` |
+| `SERVICE_SELECTOR_MISMATCH` | `service_config`、`endpoint_state` |
+| `SERVICE_PORT_MISMATCH` | `service_config`、`endpoint_state` |
 | `SERVICE_PROTOCOL_MISMATCH` | `service_config` |
-| `ENDPOINTS_NOT_READY` | `endpoint_state`, `pod_state` |
-| `DNS_RESOLUTION_FAILURE` | `dns`, `pod_state` |
-| `NETWORK_POLICY_DENY` | `network_policy`, `connectivity` |
-| `CLIENT_ADDRESS_MISCONFIG` | `service_config`, `log` |
+| `ENDPOINTS_NOT_READY` | `endpoint_state`、`pod_state` |
+| `DNS_RESOLUTION_FAILURE` | `dns`、`pod_state` |
+| `NETWORK_POLICY_DENY` | `network_policy`、`connectivity` |
+| `CLIENT_ADDRESS_MISCONFIG` | `service_config`、`log` |
 
-Model-declared contradictions are stored in `analyst_notes`; only an
-`Evidence.contradicts` entry downgrades the report. Non-blocking follow-up
-questions do not prevent `CONFIRMED`.
+模型自述的冲突存进 `analyst_notes`；只有 `Evidence.contradicts` 条目才会降级报告。
+非阻塞的后续问题不阻止 `CONFIRMED`。
 
-## 7. Data backends
+## 7. 数据后端
 
-| Backend | Input | Use |
+| 后端 | 输入 | 用途 |
 |---|---|---|
-| `FixtureBackend` | `objects.json` object graph | unit tests, F1/F2 fixtures |
-| `CloudOpsBenchBackend` | `tool_cache.json` (+ `k8s_states.json`) | 6 pilot cases |
-| Kubernetes API adapter | live/kind cluster | optional, not implemented |
+| `FixtureBackend` | `objects.json` 对象图 | 单测、F1/F2 fixture |
+| `CloudOpsBenchBackend` | `tool_cache.json`（+ `k8s_states.json`） | 6 个 pilot 案例 |
+| Kubernetes API 适配器 | 实时/kind 集群 | 可选，未实现 |
 
-Snapshot adapter limitations (documented, not hidden):
+快照适配器的限制（记录在案，不隐藏）：
 
-- no `GetEvents` tool in pilot caches → `wl_get_events` returns `NO_DATA`;
-- no DNS query tool → `net_dns_lookup` returns `NO_TOOL`; DNS evidence comes from
-  `dnsPolicy/dnsConfig` + connectivity + logs;
-- no NetworkPolicy objects in pilot caches → `net_evaluate_policy` returns `NO_POLICY`.
+- pilot 缓存里没有 `GetEvents` → `wl_get_events` 返回 `UNAVAILABLE`，不生成证据；
+- 没有 DNS 查询工具 → `net_dns_lookup` 返回 `UNAVAILABLE`，不生成证据；
+  DNS 证据来自 `dnsPolicy/dnsConfig` + 连通性 + 日志；
+- pilot 缓存里没有 NetworkPolicy 对象 → `net_evaluate_policy` 返回 `NO_POLICY`。
 
-## 8. Boundaries
+## 8. 边界
 
-In scope: Service selector, port/targetPort, protocol, endpoints/readiness, DNS,
-NetworkPolicy.
+范围内：Service selector、port/targetPort、protocol、endpoints/readiness、DNS、NetworkPolicy。
 
-Out of scope: Ingress/Gateway/Mesh/CNI internals, scheduling/storage/control plane,
-writes/auto-remediation, multi-tenant platform, real production clusters.
+范围外：Ingress/Gateway/Mesh/CNI 内部、调度/存储/控制面、写操作/自动修复、
+多租户平台、真实生产集群。
 
-## 9. Evaluation architecture
+## 9. 评测架构
 
 ```mermaid
 flowchart LR
@@ -219,5 +215,6 @@ flowchart LR
     RT --> S
 ```
 
-See `docs/EVALUATION_PLAN.md` for metric definitions and `docs/PILOT_CASES.md`
-for the frozen cases.
+指标定义见 `docs/EVALUATION_PLAN.md`，冻结案例见 `docs/PILOT_CASES.md`。
+当前的三 Profile、72-run Stage 1（Grader 2.2）与结果见 `docs/EVALUATION_V2_DESIGN.md`、
+`docs/GRADER_V2_DESIGN.md` §19 和 `docs/RESULTS.md`。
