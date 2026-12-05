@@ -4,6 +4,8 @@ Covers GRADER_V2_DESIGN §14 (`test_grader_v2_aggregation.py`) and the §15.2 ga
 binary means, null exclusion with counts, and per-metric max-min for Stage 1b.
 """
 
+import json
+
 import pytest
 
 from svc_pathfinder.eval.aggregate_v2 import (
@@ -551,3 +553,21 @@ def test_summary_md_reports_an_aborted_experiment():
         in text
     )
     assert "**Verdict: not decided (incomplete data)**" in text
+
+
+def test_a_restricted_run_is_labelled_as_not_stage1_and_gets_no_verdict():
+    result = aggregate_stage1(_design(), expected_runs_per_profile=24)
+    summary = _summary(result)
+    summary["experiment"]["overrides"] = {"case_keys": ["C5"], "reps": 1}
+    text = render_stage1_md(summary)
+
+    assert text.startswith("# Stage 1 runner — restricted run, not Stage 1")
+    overrides = summary["experiment"]["overrides"]
+    assert (
+        f"**Not the pre-registered design.** Overrides: `{json.dumps(overrides)}`. "
+        "The Stage 1b gate is not evaluated"
+    ) in text
+    assert "**Verdict:" not in text
+    assert "**Not applicable: this run restricts the design.**" in text
+    # The conditions are still computed and shown: that is the wiring check.
+    assert "all profiles `task_success` >= 0.95" in text

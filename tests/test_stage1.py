@@ -1108,6 +1108,10 @@ async def test_overrides_are_recorded_and_skip_the_unique_run_check(workspace, m
         "profiles": ["full_multi"],
     }
     assert summary["aggregate"]["profiles"]["full_multi"]["runs"] == 1
+    # A restricted run never reads as a Stage 1 result.
+    summary_md = (workspace.out / "summary.md").read_text()
+    assert summary_md.startswith("# Stage 1 runner — restricted run, not Stage 1")
+    assert "**Verdict:" not in summary_md
 
 
 @pytest.mark.asyncio

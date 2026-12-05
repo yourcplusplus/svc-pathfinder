@@ -14,6 +14,7 @@ every INFRA run counted as a failure.
 from __future__ import annotations
 
 import copy
+import json
 from collections import Counter
 from dataclasses import dataclass
 from typing import Any
@@ -584,8 +585,16 @@ def render_stage1_md(summary: dict[str, Any]) -> str:
     profiles = list(profile_out) or list(PROFILES)
     comparisons = aggregate.get("comparisons") or {}
     counts = summary.get("run_counts") or {}
+    # A run that restricts the design (a case, a rep count, a profile subset)
+    # is not the pre-registered experiment; its gate verdict must not be read as one.
+    overrides = experiment.get("overrides") or {}
+    title = (
+        f"# Stage 1 — {experiment.get('experiment_id', 'stage1')}"
+        if not overrides
+        else f"# Stage 1 runner — restricted run, not Stage 1 ({experiment.get('experiment_id', 'stage1')})"
+    )
     lines = [
-        f"# Stage 1 — {experiment.get('experiment_id', 'stage1')}",
+        title,
         "",
         f"- Model: `{experiment.get('model_id')}` (temperature {experiment.get('temperature')})",
         (
@@ -605,6 +614,11 @@ def render_stage1_md(summary: dict[str, Any]) -> str:
             f"started {summary.get('duration', {}).get('invocation_started_at')}"
         ),
     ]
+    if overrides:
+        lines.append(
+            f"- **Not the pre-registered design.** Overrides: `{json.dumps(overrides, ensure_ascii=False)}`. "
+            "The Stage 1b gate is not evaluated; these numbers are a wiring check, not a baseline."
+        )
     abort = summary.get("abort")
     if abort:
         lines.append(
@@ -646,12 +660,17 @@ def render_stage1_md(summary: dict[str, Any]) -> str:
         "",
         "## Stage 1b gate (pre-registered)",
         "",
-        "Decided on unrounded means; values shown to 4 decimals.",
+        (
+            "**Not applicable: this run restricts the design.** The conditions are shown for wiring only."
+            if overrides
+            else "Decided on unrounded means; values shown to 4 decimals."
+        ),
         "",
     ]
     lines += _gate_table(gate)
-    lines += ["", f"**Verdict: {_verdict(gate)}**"]
-    lines += [f"- {note}" for note in gate.get("notes") or []]
+    if not overrides:
+        lines += ["", f"**Verdict: {_verdict(gate)}**"]
+        lines += [f"- {note}" for note in gate.get("notes") or []]
     limits = gate.get("thresholds") or STAGE1B_THRESHOLDS
     floor = limits["required_evidence_closure_min"]
     blocked = [

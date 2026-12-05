@@ -29,7 +29,7 @@ polish (P1/P2 below) is **not** complete; optional Phases 5–6 are not counted.
 
 ## What is validated
 
-- **237 deterministic tests** pass (`pytest -q`), including 6 real Cloud-OpsBench
+- **238 deterministic tests** pass (`pytest -q`), including 6 real Cloud-OpsBench
   snapshots driven by a deterministic oracle through the whole pipeline.
 - **24/24 real model runs** (`pilot-v1.4`, DeepSeek `deepseek-chat`):
   - every case Multi and Single: 3/3 Task Success (C1, C5 paired; C2–C4, C6 Multi)

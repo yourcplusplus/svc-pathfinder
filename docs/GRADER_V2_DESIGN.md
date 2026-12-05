@@ -911,7 +911,7 @@ Evidence Efficiency max-min < 0.05
 | Coverage Set 数据 | done | `refs/Cloud-OpsBench-hard` 8/8；`eval/cases/hard.json` + `hard.sha256`；原始数据不入库 |
 | 全量测试 | done | `113 passed` |
 | Stage 1 dry run | done (5aa5790) | `eval/replay/dry-run-v2/`：1 case × 3 Profiles；flags/manifest/trace/handoff/grader/budget 全通过；multi 本轮 joint RCA=0 已记录。该产物早于严格引用，closure/efficiency 是旧自动引用口径 |
-| 第二次校准（修订 2.1） | done | 见 §18；`eval/replay/grader-v2.1/pilot-v1.4/`；237 passed |
+| 第二次校准（修订 2.1） | done | 见 §18；`eval/replay/grader-v2.1/pilot-v1.4/`；238 passed |
 | Stage 1 runner | done | `eval/stage1.py`：失败策略、熔断、可达性预检、续跑守卫（`EVALUATION_V2_DESIGN.md` §6.2） |
 | Stage 1 72 runs | **not started** | 等全量测试 + dry run + 18 次 smoke 通过并与用户讨论 |
 

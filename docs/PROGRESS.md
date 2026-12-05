@@ -18,7 +18,7 @@ Last updated: 2026-12-05
 
 ```text
 $ .venv/bin/python -m pytest -q
-237 passed
+238 passed
 ```
 
 ## V2 / P1 / B1 status
