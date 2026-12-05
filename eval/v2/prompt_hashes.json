@@ -1,0 +1,61 @@
+{
+  "baseline_ref": "5aa5790",
+  "generated_at_head": "dd22527062175e95a15bbe858fc0d3505d5e77c4",
+  "assembler_cap_chars": 6000,
+  "agents": {
+    "vanilla": {
+      "path": "src/svc_pathfinder/specialists/vanilla_agent.py",
+      "before_sha256": "2d003c4a678907a92d4db9209d997409917ab2e1de9af8a18897c0582c7e1037",
+      "after_sha256": "2d003c4a678907a92d4db9209d997409917ab2e1de9af8a18897c0582c7e1037",
+      "before_chars": 907,
+      "after_chars": 907,
+      "changed": false,
+      "within_assembler_cap": true
+    },
+    "enhanced_single": {
+      "path": "src/svc_pathfinder/specialists/single_agent.py",
+      "before_sha256": "761874ecc80024233e2a87b58db207ddfd89d407514c2040eb6e20d6a4947079",
+      "after_sha256": "36c5930d2c5c998fd04a2de9a8c6d6b9c5cd1f430433e4077abaffdb85e86d3f",
+      "before_chars": 1114,
+      "after_chars": 3351,
+      "changed": true,
+      "within_assembler_cap": true
+    },
+    "service_config": {
+      "path": "src/svc_pathfinder/specialists/service_config.py",
+      "before_sha256": "0f4dd4ebfc106bd5888fd5920a4fc57c3cd0bd1c9b3f8164430f7e945aa9c1f4",
+      "after_sha256": "ea708b25cd3fe250ccbbe142b62f1c41f2a6ae6f418985d3f76f45692fadf578",
+      "before_chars": 2089,
+      "after_chars": 2218,
+      "changed": true,
+      "within_assembler_cap": true
+    },
+    "backend_workload": {
+      "path": "src/svc_pathfinder/specialists/backend_workload.py",
+      "before_sha256": "59912d2b408fc13cf252d19c6b026ac4fdd4eb75011158b969089d1b06c6024b",
+      "after_sha256": "0b27b86fcbe165db1f68dd05d800a06e55f2ade1aa79408e8f152680bb0cc90c",
+      "before_chars": 1779,
+      "after_chars": 1901,
+      "changed": true,
+      "within_assembler_cap": true
+    },
+    "dns_network": {
+      "path": "src/svc_pathfinder/specialists/dns_network.py",
+      "before_sha256": "f8b6f26fad36a448ca9a965c213a4ec6e12a50915accd80b50d87cd07ff572c5",
+      "after_sha256": "8466105114960cfa560277ef59f61b2ec61eb351c56f1adefa6f0711e272d444",
+      "before_chars": 2410,
+      "after_chars": 2532,
+      "changed": true,
+      "within_assembler_cap": true
+    }
+  },
+  "changed": [
+    "enhanced_single",
+    "service_config",
+    "backend_workload",
+    "dns_network"
+  ],
+  "unchanged": [
+    "vanilla"
+  ]
+}
