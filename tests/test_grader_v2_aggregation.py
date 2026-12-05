@@ -4,8 +4,12 @@ Covers GRADER_V2_DESIGN §14 (`test_grader_v2_aggregation.py`) and the §15.2 ga
 binary means, null exclusion with counts, and per-metric max-min for Stage 1b.
 """
 
+import pytest
+
 from svc_pathfinder.eval.aggregate_v2 import (
+    METRIC_BY_NAME,
     METRICS,
+    NOT_STAGE1_RESULTS,
     PROFILES,
     aggregate_stage1,
     cost_metrics,
@@ -18,6 +22,7 @@ GATE_KEYS = ("task_success", "required_evidence_closure", "evidence_efficiency")
 
 def _grade(profile, case_key, rep, *, success=1, closure=1, efficiency=0.5, tokens=100):
     latency = 1000 + rep
+    multi = profile == "full_multi"
     return {
         "run_id": f"{profile}-{case_key.lower()}-r{rep}",
         "case_key": case_key,
@@ -37,9 +42,14 @@ def _grade(profile, case_key, rep, *, success=1, closure=1, efficiency=0.5, toke
             "minimal_evidence_closure": closure,
             "process_milestone_closure": closure,
         },
-        "runtime_v2": {"evidence_efficiency": efficiency},
+        "runtime_v2": {
+            "evidence_efficiency": efficiency,
+            "handoff_events": 2 if multi else 0,
+            "handoff_completeness": 0.667 if multi else None,
+        },
         "runtime": {"unauthorized": {"executed": 0}},
         "stage1": {
+            "outcome": "completed",
             "rep": rep,
             "reported_root_cause": "SERVICE_SELECTOR_MISMATCH" if success else None,
             "agent_errors": [],
@@ -61,6 +71,16 @@ def _grade(profile, case_key, rep, *, success=1, closure=1, efficiency=0.5, toke
             ),
         },
     }
+
+
+def _infra(grade: dict) -> dict:
+    """The same run after the provider stayed down: marked, no model result."""
+    grade["stage1"] = {"outcome": "infra_failed", "rep": grade["stage1"]["rep"]}
+    grade["domain"] = {"task_success": None, "root_cause_correct": None}
+    grade["domain_v2"] = {"required_evidence_closure": None}
+    grade["runtime_v2"] = {"evidence_efficiency": None}
+    grade["report_status"] = None
+    return grade
 
 
 def _design(**by_profile) -> list[dict]:
@@ -118,16 +138,20 @@ def test_nulls_are_excluded_and_counted_never_imputed():
     ]
     result = aggregate_stage1(grades, profiles=("full_multi",))
     case_h1 = next(row for row in result["cases"] if row["case_key"] == "H1")
-    assert case_h1["metrics"]["evidence_efficiency"] == {"mean": 0.5, "n_valid": 2, "n_null": 1}
+    assert case_h1["metrics"]["evidence_efficiency"] == {
+        "mean": 0.5,
+        "mean_exact": 0.5,
+        "n_valid": 2,
+        "n_null": 1,
+    }
     stat = result["profiles"]["full_multi"]["metrics"]["evidence_efficiency"]
     assert stat["mean"] == 0.5
     assert (stat["n_runs_valid"], stat["n_runs_null"]) == (5, 1)
-    # Handoff metrics are null for single-agent runs: null mean, counted cases.
-    single = aggregate_stage1(
+    # No handoff in a single-agent profile: the wiring check says so and stops.
+    wiring = aggregate_stage1(
         [_grade("vanilla", "H1", 1), _grade("vanilla", "H2", 1)], profiles=("vanilla",)
-    )["profiles"]["vanilla"]["metrics"]["handoff_relevance"]
-    assert single["mean"] is None
-    assert (single["n_cases_null"], single["n_runs_null"]) == (2, 2)
+    )["wiring"]["handoff"]["vanilla"]
+    assert wiring == {"runs_with_handoff": 0, "handoff_completeness": None}
 
 
 def test_bools_and_missing_paths_are_not_numeric_values():
@@ -223,6 +247,91 @@ def test_gate_notes_profiles_with_fewer_valid_efficiency_runs():
     )
 
 
+def test_gate_is_decided_on_unrounded_means():
+    """A mean that only rounds to the floor does not pass it."""
+    below_floor = _balanced_out(vanilla={"required_evidence_closure": 0.95})
+    below_floor["vanilla"]["metrics"]["required_evidence_closure"]["mean_exact"] = 0.9496
+    gate = decide_stage1b(below_floor)
+    assert gate["values"]["required_evidence_closure"]["vanilla"] == 0.95  # display
+    assert gate["conditions"]["required_evidence_closure_floor"] is False
+    assert gate["triggered"] is False
+
+    # A spread that only rounds to the limit passes it.
+    within = _balanced_out(vanilla={"evidence_efficiency": 0.45})
+    within["vanilla"]["metrics"]["evidence_efficiency"]["mean_exact"] = 0.4504
+    gate = decide_stage1b(within)
+    assert gate["spreads"]["evidence_efficiency"] == 0.05
+    assert gate["spreads_exact"]["evidence_efficiency"] == pytest.approx(0.0496)
+    assert gate["conditions"]["evidence_efficiency_spread"] is True
+    assert gate["triggered"] is True
+
+    # The same aggregate, end to end: per-case means are never rounded early.
+    grades = [
+        _grade("vanilla", "H1", 1, closure=1),
+        _grade("vanilla", "H1", 2, closure=1),
+        _grade("vanilla", "H1", 3, closure=1),
+        _grade("vanilla", "H2", 1, closure=1),
+        _grade("vanilla", "H2", 2, closure=0),
+        _grade("vanilla", "H2", 3, closure=1),
+    ]
+    stat = aggregate_stage1(grades, profiles=("vanilla",))["profiles"]["vanilla"]["metrics"]
+    assert stat["required_evidence_closure"]["mean"] == 0.833
+    assert stat["required_evidence_closure"]["mean_exact"] == pytest.approx(5 / 6)
+
+
+def test_infra_runs_are_excluded_listed_and_scored_as_failures_in_sensitivity():
+    grades = _design()
+    # The provider stayed down for two full_multi reps of H1.
+    for grade in grades:
+        if grade["run_id"] in ("full_multi-h1-r1", "full_multi-h1-r2"):
+            _infra(grade)
+    result = aggregate_stage1(grades, expected_runs_per_profile=24)
+
+    # Primary: untouched by runs that have no model result.
+    multi = result["profiles"]["full_multi"]
+    assert (multi["runs"], multi["infra_runs"]) == (22, 2)
+    assert multi["metrics"]["required_evidence_closure"]["mean_exact"] == 1.0
+    assert multi["metrics"]["required_evidence_closure"]["n_runs_null"] == 0
+    assert multi["outcomes"] == {"completed": 22}
+    assert result["runs"] == 70
+    assert result["infra"] == {
+        "runs": 2,
+        "run_ids": ["full_multi-h1-r1", "full_multi-h1-r2"],
+        "by_profile": {
+            "vanilla": [],
+            "enhanced_single": [],
+            "full_multi": ["full_multi-h1-r1", "full_multi-h1-r2"],
+        },
+    }
+    case = next(
+        row for row in result["cases"] if (row["case_key"], row["profile"]) == ("H1", "full_multi")
+    )
+    assert (case["reps"], case["infra_reps"]) == (1, 2)
+
+    # Complete once every planned run is graded or marked; primary gate holds.
+    gate = result["stage1b"]
+    assert gate["complete"] is True
+    assert gate["triggered"] is True
+    assert any(
+        note.startswith("full_multi: evidence_efficiency valid runs 22 < 24")
+        and "2 marked INFRA excluded from primary, see sensitivity" in note
+        for note in gate["notes"]
+    )
+    # Sensitivity: each INFRA run is 0 on every outcome metric.
+    view = result["sensitivity"]["infra_as_failure"]
+    assert view["values"]["required_evidence_closure"]["full_multi"] == 0.917
+    assert view["conditions"]["required_evidence_closure_floor"] is False
+    assert view["triggered"] is False
+
+
+def test_infra_runs_make_the_gate_undecided_until_marked_or_graded():
+    """An INFRA run without a grade record is a gap, not a silent exclusion."""
+    grades = [grade for grade in _design() if grade["run_id"] != "full_multi-h1-r1"]
+    result = aggregate_stage1(grades, expected_runs_per_profile=24)
+    assert result["stage1b"]["complete"] is False
+    assert result["stage1b"]["triggered"] is None
+
+
 def test_gate_reports_null_metric_instead_of_guessing():
     out = _balanced_out()
     out["vanilla"]["metrics"]["evidence_efficiency"]["mean"] = None
@@ -244,7 +353,9 @@ def test_frozen_design_aggregates_to_72_runs_and_reports_no_headline_score():
         "profiles",
         "cases",
         "comparisons",
+        "wiring",
         "stage1b",
+        "infra",
     }
     assert len(result["cases"]) == 24
     for profile in PROFILES:
@@ -252,11 +363,22 @@ def test_frozen_design_aggregates_to_72_runs_and_reports_no_headline_score():
         assert result["profiles"][profile]["metrics"]["task_success"]["mean"] == 1.0
     assert result["profiles"]["vanilla"]["metrics"]["tokens_per_task"]["mean"] == 110.0
     assert result["profiles"]["full_multi"]["metrics"]["e2e_latency_ms"]["mean"] == 1002
-    assert all(
-        result["profiles"][profile]["metrics"][name]["mean"] is None
-        for profile in ("vanilla", "enhanced_single")
-        for name in ("handoff_completeness", "handoff_relevance")
-    )
+    # The handoff is a wiring check: present exactly where the profile has one.
+    assert result["wiring"]["handoff"] == {
+        "vanilla": {"runs_with_handoff": 0, "handoff_completeness": None},
+        "enhanced_single": {"runs_with_handoff": 0, "handoff_completeness": None},
+        "full_multi": {"runs_with_handoff": 24, "handoff_completeness": 0.667},
+    }
+    assert result["infra"]["runs"] == 0
+    assert "sensitivity" not in result
+    # root_cause_correct replaced the degenerate joint RCA in the main table.
+    assert result["profiles"]["vanilla"]["metrics"]["root_cause_correct"]["mean"] == 1.0
+    assert {
+        "joint_rca_correct",
+        "target_correct",
+        "handoff_relevance",
+        "handoff_completeness",
+    } == set(NOT_STAGE1_RESULTS) - set(METRIC_BY_NAME)
     gate = result["stage1b"]
     assert gate["complete"] is True
     assert gate["triggered"] is False  # efficiency spread 0.2
@@ -264,7 +386,9 @@ def test_frozen_design_aggregates_to_72_runs_and_reports_no_headline_score():
 
 
 def test_pairwise_deltas_and_per_case_signs():
-    result = aggregate_stage1(_design(vanilla={"efficiency": 0.4}, enhanced_single={"efficiency": 0.5}))
+    result = aggregate_stage1(
+        _design(vanilla={"efficiency": 0.4}, enhanced_single={"efficiency": 0.5})
+    )
     experiment_0 = result["comparisons"]["0"]
     assert (experiment_0["baseline"], experiment_0["treatment"]) == ("vanilla", "full_multi")
     assert experiment_0["metrics"]["evidence_efficiency"] == {
@@ -293,7 +417,13 @@ def test_runs_with_an_unknown_profile_are_counted_not_silently_dropped():
 
 def test_cost_metrics_use_the_task_budget_and_runner_wall_clock():
     assert cost_metrics(
-        {"input_tokens": 31574, "output_tokens": 2335, "llm_calls": 6, "tool_calls": 18, "wall_clock_ms": 1},
+        {
+            "input_tokens": 31574,
+            "output_tokens": 2335,
+            "llm_calls": 6,
+            "tool_calls": 18,
+            "wall_clock_ms": 1,
+        },
         12000,
     ) == {
         "tokens_per_task": 33909,
@@ -308,8 +438,21 @@ def test_cost_metrics_use_the_task_budget_and_runner_wall_clock():
 
 def _summary(result: dict, *, complete: int = 72, errors: int = 0) -> dict:
     return {
-        "experiment": {"experiment_id": "stage1", "model_id": "m", "temperature": 0.2, "git_commit": "abc", "stage_config_sha256": "def"},
-        "run_counts": {"complete": complete, "expected": 72, "errors": errors, "resumed": 0, "runs_with_retries": 0, "infra_failed_attempts": 0},
+        "experiment": {
+            "experiment_id": "stage1",
+            "model_id": "m",
+            "temperature": 0.2,
+            "git_commit": "abc",
+            "stage_config_sha256": "def",
+        },
+        "run_counts": {
+            "complete": complete,
+            "expected": 72,
+            "errors": errors,
+            "resumed": 0,
+            "runs_with_retries": 0,
+            "infra_failed_attempts": 0,
+        },
         "duration": {"this_invocation_seconds": 1500, "invocation_started_at": "t"},
         "aggregate": result,
         "rows": [],
@@ -321,14 +464,75 @@ def test_summary_md_lists_every_metric_and_the_gate_verdict():
     text = render_stage1_md(_summary(result))
     assert "**Verdict: TRIGGERED**" in text
     for spec in METRICS:
-        assert f"`{spec.name}`" in text
+        assert f"| {spec.group} | `{spec.name}` |" in text
     for key in GATE_KEYS:
         assert key in text
-    assert "72/72 complete" in text
+    assert "72/72 with a model result, 0 marked INFRA, 0 errors" in text
+    # Degenerate and handoff scores are explained, not tabled as results.
+    for name in NOT_STAGE1_RESULTS:
+        assert f"| result | `{name}` |" not in text
+        assert f"`{name}`: " in text
+    assert "| Case | Profile | Reps | task_success | root_cause_correct |" in text
+    assert "| full_multi | 24 | 0.667 |" in text
 
     # Two full_multi runs missing: the gate must say so instead of deciding.
     short = aggregate_stage1(_design()[:-2], expected_runs_per_profile=24)
     undetermined = render_stage1_md(_summary(short, complete=70, errors=2))
     assert "**Verdict: not decided (incomplete data)**" in undetermined
-    assert "70/72 complete, 2 errors" in undetermined
+    assert "70/72 with a model result, 0 marked INFRA, 2 errors" in undetermined
     assert "gate not decided" in undetermined
+
+
+def test_summary_md_names_infra_runs_and_shows_the_sensitivity_gate():
+    grades = _design()
+    for grade in grades:
+        if grade["run_id"] == "full_multi-h1-r1":
+            _infra(grade)
+    result = aggregate_stage1(grades, expected_runs_per_profile=24)
+    summary = _summary(result, complete=71)
+    summary["run_counts"]["infra_marked"] = 1
+    summary["infra_runs"] = [
+        {
+            "run_id": "full_multi-h1-r1",
+            "case_key": "H1",
+            "profile": "full_multi",
+            "infra_kind": "provider_unavailable",
+            "error": "LLM_ERROR: LLMHTTPError: LLM HTTP 503: upstream",
+        }
+    ]
+    summary["retry_cost"] = {
+        "tokens": 1200,
+        "tool_calls": 0,
+        "llm_calls": 3,
+        "e2e_latency_ms": 9000,
+        "attempts": 3,
+    }
+    text = render_stage1_md(summary)
+
+    assert "71/72 with a model result, 1 marked INFRA" in text
+    assert "## Sensitivity: INFRA runs counted as failures" in text
+    assert "full_multi-h1-r1" in text
+    assert "**Verdict in this view: TRIGGERED**" in text  # one failure still clears 0.95
+    assert (
+        "| full_multi-h1-r1 | H1 | full_multi | "
+        "provider_unavailable: LLM_ERROR: LLMHTTPError: LLM HTTP 503: upstream |" in text
+    )
+    assert "| H1 | full_multi | 2 (+1 INFRA) |" in text  # the case row names its gap
+    assert "Tokens 1200, tool calls 0, LLM calls 3, wall clock 9000 ms over 3 attempt(s)." in text
+
+
+def test_summary_md_reports_an_aborted_experiment():
+    # Eight vanilla runs done, the ninth aborted the experiment: 64 not run.
+    result = aggregate_stage1(_design()[:8], expected_runs_per_profile=24, profiles=("vanilla",))
+    summary = _summary(result, complete=8)
+    summary["abort"] = {
+        "reason": "fatal: LLM HTTP 401",
+        "run_id": "enhanced_single-h1-r1",
+        "pending": 48,
+    }
+    text = render_stage1_md(summary)
+    assert (
+        "**ABORTED** at `enhanced_single-h1-r1`: fatal: LLM HTTP 401 (48 planned runs not started)"
+        in text
+    )
+    assert "**Verdict: not decided (incomplete data)**" in text
