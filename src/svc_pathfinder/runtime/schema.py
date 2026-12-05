@@ -164,6 +164,9 @@ class HandoffPacket(BaseModel):
     evidence_ids: list[str] = Field(default_factory=list)
     context_digest: str
     token_estimate: int = Field(ge=0)
+    # Calls left in the task-wide pool when this packet was built; None when the
+    # receiver does not share a budget (first specialist, single agents, v1.x).
+    remaining_tool_calls: int | None = None
 
     @model_validator(mode="after")
     def _digest_is_bounded(self) -> HandoffPacket:

@@ -58,7 +58,9 @@ Return ONE JSON object with this shape and nothing else:
   "open_questions": ["..."],
   "contradictions": ["..."]
 }
-Use at most 6 tool calls. Prefer reading the Service + Endpoints + app YAML once.
+All specialists share one pool of 18 tool calls for the incident. Aim to use about
+6 yourself; a later specialist's handoff states `remaining_tool_calls`. Prefer
+reading the Service + Endpoints + app YAML once.
 """
 
 SPEC = SpecialistSpec(

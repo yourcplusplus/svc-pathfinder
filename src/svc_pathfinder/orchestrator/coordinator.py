@@ -132,7 +132,9 @@ class Coordinator:
             _spec, agent_cls = _AGENTS[agent_name]
             agent = agent_cls(self._loop_for(agent_name, task_budget))
             results.append(await agent.run(current_task))
-            current_task = self._task_with_handoff(task, results)
+            current_task = self._task_with_handoff(
+                task, results, remaining_tool_calls=self._remaining_calls(task_budget)
+            )
             if self.config.max_steps <= 0:
                 break
 
@@ -183,14 +185,36 @@ class Coordinator:
             return True
         return top.hypothesis.value in {"ENDPOINTS_NOT_READY", "UNKNOWN"}
 
+    @staticmethod
+    def _remaining_calls(task_budget: RunBudget) -> int:
+        return max(0, task_budget.max_tool_calls - task_budget.usage.tool_calls)
+
     def _task_with_handoff(
-        self, base: SpecialistTask, results: list[SpecialistResult]
+        self,
+        base: SpecialistTask,
+        results: list[SpecialistResult],
+        remaining_tool_calls: int | None = None,
     ) -> SpecialistTask:
         handoff = HandoffBuilder.from_results(
             objective=base.symptom,
             results=results,
             target_port=base.target_port,
         )
+        if remaining_tool_calls is not None:
+            # The receiver shares one tool-call pool with everyone before it; say
+            # how much is left so it can pace itself. This is still a text relay.
+            digest = (
+                f"{handoff.context_digest}\n"
+                f"remaining_tool_calls: {remaining_tool_calls} "
+                "(one shared pool for all specialists)"
+            )
+            handoff = handoff.model_copy(
+                update={
+                    "remaining_tool_calls": remaining_tool_calls,
+                    "context_digest": digest,
+                    "token_estimate": max(1, len(digest) // 4),
+                }
+            )
         self.session.append(
             "handoff",
             "coordinator",
@@ -201,6 +225,7 @@ class Coordinator:
                 "evidence_ids": handoff.evidence_ids,
                 "objective_present": bool(handoff.objective.strip()),
                 "context_digest_present": bool(handoff.context_digest.strip()),
+                "remaining_tool_calls": remaining_tool_calls,
             },
             evidence_ids=handoff.evidence_ids,
         )
