@@ -1,0 +1,11 @@
+{
+  "runs_expected": 24,
+  "runs_graded": 24,
+  "errors": [],
+  "old_metric_mismatches": [],
+  "deterministic": true,
+  "historical_task_success": 24,
+  "previous_replay": "eval/replay/grader-v2/pilot-v1.4",
+  "closure_changed_vs_previous": [],
+  "efficiency_increased_vs_previous": []
+}

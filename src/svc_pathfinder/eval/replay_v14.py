@@ -2,7 +2,13 @@
 
 Reads ``report.json`` / ``trace.jsonl`` / ``grade.json``, replays each tool call
 against the local Cloud-OpsBench snapshot, and writes V2 grades to a separate
-directory. It never writes into ``eval/results/pilot-v1.4``.
+directory.
+
+This is not a re-baseline: the v1.4 reports predate strict citation and carry no
+``cited_evidence_ids``, so the replay only checks that excluding UNAVAILABLE
+evidence (tools that report a missing capability) does not move required closure
+and can only lower efficiency. Each grader revision writes to its own directory;
+the frozen results and earlier replays are never overwritten.
 """
 
 from __future__ import annotations
@@ -13,6 +19,7 @@ from pathlib import Path
 from typing import Any
 
 from svc_pathfinder.eval.grader_v2 import (
+    GRADER_REVISION,
     find_milestone,
     grade_artifacts_v2,
     summarize_v2,
@@ -20,13 +27,37 @@ from svc_pathfinder.eval.grader_v2 import (
 
 DEFAULT_DATASET = Path("/home/haoliang26/projects/refs/Cloud-OpsBench-pilot")
 DEFAULT_RESULTS = Path("eval/results/pilot-v1.4")
-DEFAULT_OUT = Path("eval/replay/grader-v2/pilot-v1.4")
+# Grader 2.0 wrote eval/replay/grader-v2/pilot-v1.4; 2.1 writes next to it.
+DEFAULT_OUT = Path(f"eval/replay/grader-v{GRADER_REVISION}/pilot-v1.4")
+DEFAULT_PREVIOUS = Path("eval/replay/grader-v2/pilot-v1.4")
+FROZEN_DIRS = (DEFAULT_RESULTS, DEFAULT_PREVIOUS)
+# Metrics compared against the previous replay. Closure must not move; efficiency
+# may only fall because UNAVAILABLE evidence is no longer an effective call.
+COMPARED_METRICS = (
+    "domain_v2.required_evidence_closure",
+    "domain_v2.required_evidence_coverage",
+    "domain_v2.minimal_evidence_closure",
+    "domain_v2.process_milestone_closure",
+    "runtime_v2.evidence_efficiency",
+    "domain.task_success",
+    "domain.root_cause_correct",
+)
+
+
+class FrozenReplayError(RuntimeError):
+    """The output directory is a frozen result and must not be overwritten."""
 
 
 def _sha256(path: Path) -> str | None:
     if not path.is_file():
         return None
     return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def _metric(grade: dict[str, Any], dotted: str) -> Any:
+    for part in dotted.split("."):
+        grade = grade[part]
+    return grade
 
 
 def _cases(manifest_path: Path) -> dict[str, dict[str, Any]]:
@@ -40,7 +71,11 @@ def _compare(
 ) -> list[dict[str, Any]]:
     mismatches: list[dict[str, Any]] = []
     checks = [
-        ("domain.task_success", historical["domain"]["task_success"], graded["domain"]["task_success"]),
+        (
+            "domain.task_success",
+            historical["domain"]["task_success"],
+            graded["domain"]["task_success"],
+        ),
         (
             "domain.root_cause_correct",
             historical["domain"]["root_cause_correct"],
@@ -64,9 +99,7 @@ def _compare(
     ]
     for name, expected, actual in checks:
         if expected != actual:
-            mismatches.append(
-                {"metric": name, "historical": expected, "recomputed": actual}
-            )
+            mismatches.append({"metric": name, "historical": expected, "recomputed": actual})
     return mismatches
 
 
@@ -76,10 +109,14 @@ def replay_v14(
     dataset_root: str | Path = DEFAULT_DATASET,
     out_dir: str | Path = DEFAULT_OUT,
     case_manifest: str | Path = "src/svc_pathfinder/eval/cases/pilot.json",
+    previous_dir: str | Path | None = DEFAULT_PREVIOUS,
 ) -> dict[str, Any]:
     results_root = Path(results_root)
     dataset_root = Path(dataset_root)
-    out_dir = Path(out_dir)
+    out_dir = Path(out_dir).resolve()
+    frozen = [Path(path).resolve() for path in FROZEN_DIRS]
+    if out_dir in frozen or any(out_dir.is_relative_to(path) for path in frozen):
+        raise FrozenReplayError(f"{out_dir} is frozen; pass a new out_dir")
     out_dir.mkdir(parents=True, exist_ok=True)
     cases = _cases(Path(case_manifest))
 
@@ -146,27 +183,88 @@ def replay_v14(
             for run_dir in run_dirs
         ),
     }
+    previous = _diff_previous(Path(previous_dir), grades) if previous_dir else None
+    if previous is not None:
+        comparison["previous_replay"] = str(previous_dir)
+        comparison["closure_changed_vs_previous"] = previous["closure_changed_runs"]
+        comparison["efficiency_increased_vs_previous"] = previous["efficiency_increased_runs"]
+
     manifest = {
         "experiment_id": "pilot-v1.4",
         "source_results": str(results_root),
         "dataset_root": str(dataset_root),
         "case_manifest_sha256": _sha256(Path(case_manifest)),
         "grader_version": 2,
+        "grader_revision": GRADER_REVISION,
+        "previous_replay": str(previous_dir) if previous else None,
         "runs": len(grades),
     }
     (out_dir / "manifest.json").write_text(json.dumps(manifest, indent=2))
-    (out_dir / "summary_v2.json").write_text(
-        json.dumps(summary, indent=2, ensure_ascii=False)
-    )
-    (out_dir / "comparison.json").write_text(
-        json.dumps(comparison, indent=2, ensure_ascii=False)
-    )
+    if previous is not None:
+        (out_dir / "diff_vs_previous.json").write_text(
+            json.dumps(previous, indent=2, ensure_ascii=False)
+        )
+    (out_dir / "summary_v2.json").write_text(json.dumps(summary, indent=2, ensure_ascii=False))
+    (out_dir / "comparison.json").write_text(json.dumps(comparison, indent=2, ensure_ascii=False))
     return {
         "runs": len(grades),
         "errors": len(errors),
         "mismatches": len(mismatches),
         "deterministic": deterministic,
         "out": str(out_dir),
+        "closure_changed_vs_previous": previous["closure_changed_runs"] if previous else None,
+        "efficiency_increased_vs_previous": previous["efficiency_increased_runs"]
+        if previous
+        else None,
+    }
+
+
+def _diff_previous(previous_dir: Path, grades: list[dict[str, Any]]) -> dict[str, Any] | None:
+    """Compare this replay with the one committed for the previous grader revision."""
+    if not (previous_dir / "runs").is_dir():
+        return None
+    changes: list[dict[str, Any]] = []
+    compared = 0
+    for graded in grades:
+        path = previous_dir / "runs" / graded["run_id"] / "grade_v2.json"
+        if not path.is_file():
+            continue
+        compared += 1
+        previous = json.loads(path.read_text())
+        for metric in COMPARED_METRICS:
+            before, after = _metric(previous, metric), _metric(graded, metric)
+            if before != after:
+                changes.append(
+                    {
+                        "run": graded["run_id"],
+                        "metric": metric,
+                        "previous": before,
+                        "current": after,
+                    }
+                )
+    unavailable = [graded.get("unavailable_evidence_ids") or [] for graded in grades]
+    return {
+        "previous_replay": str(previous_dir),
+        "runs_compared": compared,
+        "metric_changes": changes,
+        "closure_changed_runs": sorted(
+            {
+                change["run"]
+                for change in changes
+                if change["metric"] == "domain_v2.required_evidence_closure"
+            }
+        ),
+        "efficiency_increased_runs": sorted(
+            {
+                change["run"]
+                for change in changes
+                if change["metric"] == "runtime_v2.evidence_efficiency"
+                and change["current"] is not None
+                and (change["previous"] is None or change["current"] > change["previous"])
+            }
+        ),
+        "runs_with_unavailable_evidence": sum(1 for ids in unavailable if ids),
+        "unavailable_evidence_total": sum(len(ids) for ids in unavailable),
     }
 
 

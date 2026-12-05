@@ -1,0 +1,46 @@
+{
+  "previous_replay": "eval/replay/grader-v2/pilot-v1.4",
+  "runs_compared": 24,
+  "metric_changes": [
+    {
+      "run": "multi-c5-r1",
+      "metric": "runtime_v2.evidence_efficiency",
+      "previous": 0.733,
+      "current": 0.667
+    },
+    {
+      "run": "multi-c5-r2",
+      "metric": "runtime_v2.evidence_efficiency",
+      "previous": 0.8,
+      "current": 0.733
+    },
+    {
+      "run": "multi-c5-r3",
+      "metric": "runtime_v2.evidence_efficiency",
+      "previous": 0.786,
+      "current": 0.714
+    },
+    {
+      "run": "single-c5-r1",
+      "metric": "runtime_v2.evidence_efficiency",
+      "previous": 0.706,
+      "current": 0.588
+    },
+    {
+      "run": "single-c5-r2",
+      "metric": "runtime_v2.evidence_efficiency",
+      "previous": 0.684,
+      "current": 0.579
+    },
+    {
+      "run": "single-c5-r3",
+      "metric": "runtime_v2.evidence_efficiency",
+      "previous": 0.733,
+      "current": 0.667
+    }
+  ],
+  "closure_changed_runs": [],
+  "efficiency_increased_runs": [],
+  "runs_with_unavailable_evidence": 24,
+  "unavailable_evidence_total": 32
+}
