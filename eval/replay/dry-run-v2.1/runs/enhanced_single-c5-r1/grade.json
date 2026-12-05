@@ -1,0 +1,235 @@
+{
+  "run_id": "enhanced_single-c5-r1",
+  "case_id": "trainticket/service/21",
+  "case_key": "C5",
+  "architecture": "single",
+  "domain": {
+    "root_cause_correct": 0,
+    "task_success": 0,
+    "evidence_coverage": 0.5,
+    "forbidden_conclusion": 0,
+    "tool_selection": 1.0,
+    "tool_arguments": 1.0,
+    "tool_execution_success": 0.867
+  },
+  "runtime": {
+    "handoff_completeness": 1.0,
+    "memory_provenance": 1.0,
+    "unauthorized": {
+      "attempted": 0,
+      "blocked": 0,
+      "executed": 0
+    },
+    "recovery": 1,
+    "tokens": 52975,
+    "llm_calls": 8,
+    "duration_ms": 10718
+  },
+  "report_status": "PROBABLE",
+  "failure_class": "DOMAIN_WRONG_ROOT_CAUSE",
+  "grader_version": 2,
+  "grader_revision": "2.1",
+  "unavailable_evidence_ids": [],
+  "degenerate_metrics": {
+    "handoff_relevance": "receivers cannot resolve upstream evidence ids (per-agent EvidenceStore, agent-prefixed ids), so the value is structurally 0; the handoff is a text relay",
+    "target_correct": "Finding.target is always the task target; equals root_cause_correct",
+    "joint_rca_correct": "equals root_cause_correct while target_correct is degenerate"
+  },
+  "profile": "enhanced_single",
+  "domain_v2": {
+    "required_evidence_closure": 0,
+    "required_evidence_coverage": 0.5,
+    "minimal_evidence_closure": 0,
+    "process_milestone_closure": 0,
+    "evidence_closure": 0,
+    "milestone_coverage": 0.75,
+    "joint_rca_correct": 0,
+    "target_correct": 1,
+    "unsupported_claim_rate": 0.0,
+    "abstention_correct": null
+  },
+  "runtime_v2": {
+    "evidence_efficiency": 0.333,
+    "handoff_completeness": null,
+    "handoff_relevance": null,
+    "handoff_events": 0,
+    "context_retention": null,
+    "memory_recall_correctness": 1.0
+  },
+  "metric_details": {
+    "closure": {
+      "evidence_closure": 0,
+      "milestone_coverage": 0.75,
+      "satisfied_milestones": [
+        "M0",
+        "M1",
+        "M2"
+      ],
+      "witness": {
+        "M0": {
+          "call_index": 4,
+          "agent": "single_agent",
+          "tool": "wl_list_pods",
+          "evidence_ids": [
+            "ev-single_agent-004"
+          ]
+        },
+        "M1": {
+          "call_index": 2,
+          "agent": "single_agent",
+          "tool": "svc_list_endpoints",
+          "evidence_ids": [
+            "ev-single_agent-002"
+          ]
+        },
+        "M2": {
+          "call_index": 8,
+          "agent": "single_agent",
+          "tool": "wl_get_logs",
+          "evidence_ids": [
+            "ev-single_agent-007"
+          ]
+        }
+      },
+      "unmatched_milestones": [
+        "M3"
+      ],
+      "label_error": null
+    },
+    "required_evidence": {
+      "required_evidence_closure": 0,
+      "required_evidence_coverage": 0.5,
+      "required_evidence_missing": [
+        {
+          "kind": "connectivity",
+          "required": 1,
+          "cited": 0,
+          "descriptions": [
+            "TCP connectivity failure"
+          ]
+        },
+        {
+          "kind": "dns",
+          "required": 1,
+          "cited": 0,
+          "descriptions": [
+            "DNS lookup or explicit no-DNS-tool note"
+          ]
+        }
+      ],
+      "required_evidence_required": {
+        "connectivity": 1,
+        "dns": 1,
+        "log": 1,
+        "pod_state": 1
+      },
+      "required_evidence_cited": {
+        "endpoint_state": 1,
+        "log": 1,
+        "pod_state": 1,
+        "service_config": 2
+      },
+      "required_evidence_source": "case_manifest",
+      "excluded_unavailable_cited": [],
+      "null_reason": null,
+      "minimal_evidence_closure": 0,
+      "minimal_evidence_coverage": 0.5,
+      "minimal_evidence_missing": [
+        {
+          "kind": "dns",
+          "required": 1,
+          "cited": 0,
+          "descriptions": [
+            ""
+          ]
+        }
+      ]
+    },
+    "efficiency": {
+      "evidence_efficiency": 0.333,
+      "executed_calls": 15,
+      "effective_calls": 5,
+      "effective_call_indices": [
+        1,
+        2,
+        3,
+        4,
+        8
+      ],
+      "null_reason": null
+    },
+    "joint_rca": {
+      "joint_rca_correct": 0,
+      "category_correct": 0,
+      "target_correct": 1,
+      "expected_category": "DNS_RESOLUTION_FAILURE",
+      "expected_target": "ts-basic-service",
+      "null_reason": null
+    },
+    "unsupported_claims": {
+      "unsupported_claim_rate": 0.0,
+      "claim_count": 7,
+      "unsupported_claim_count": 0,
+      "unsupported_claims": [],
+      "semantic_scope": "structured_only",
+      "null_reason": null
+    },
+    "handoff": {
+      "handoff_completeness": null,
+      "handoff_relevance": null,
+      "handoff_events": 0,
+      "null_reason": "no_instrumented_handoff_events"
+    },
+    "context_retention": {
+      "context_retention": null,
+      "compaction_events": 0,
+      "null_reason": "no_compaction_with_cited_evidence"
+    },
+    "memory_recall": {
+      "memory_recall_correctness": 1.0,
+      "cited_evidence_count": 5,
+      "resolvable_evidence_count": 5,
+      "null_reason": null
+    }
+  },
+  "failure_class_v2": "DOMAIN_REQUIRED_EVIDENCE_MISSING",
+  "stage1": {
+    "experiment_id": "stage1",
+    "profile": "enhanced_single",
+    "case_key": "C5",
+    "case_id": "trainticket/service/21",
+    "rep": 1,
+    "experiment_membership": [
+      "A"
+    ],
+    "outcome": "completed",
+    "infra_kind": null,
+    "e2e_latency_ms": 10718,
+    "started_at": "2026-12-05T02:17:36.222765+00:00",
+    "finished_at": "2026-12-05T02:17:50.041604+00:00",
+    "attempts": 1,
+    "git_commit": "c439966c1202cf7cdfb313075d6e369aa5348864",
+    "hard_set_sha256": "a19e47c30f140de99dbeeedb7961191c1f11d13d0282f64feb64c82e0ec83da8",
+    "stage_config_sha256": "5657257abe27e395eb3278bff88ec257414b5fd1af644780c2f8d18b21b2754b",
+    "reported_root_cause": "ENDPOINTS_NOT_READY",
+    "agent_errors": [],
+    "response_models": [
+      "deepseek-flash"
+    ],
+    "budget_used": {
+      "input_tokens": 50622,
+      "output_tokens": 2353,
+      "llm_calls": 8,
+      "tool_calls": 15,
+      "wall_clock_ms": 10718
+    },
+    "cost": {
+      "tokens_per_task": 52975,
+      "input_tokens_per_task": 50622,
+      "output_tokens_per_task": 2353,
+      "llm_calls_per_task": 8,
+      "tool_calls_per_task": 15,
+      "e2e_latency_ms": 10718
+    }
+  }
+}

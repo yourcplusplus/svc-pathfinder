@@ -1,0 +1,1745 @@
+{
+  "experiment": {
+    "experiment_id": "stage1",
+    "model_id": "deepseek-chat",
+    "temperature": 0.2,
+    "git_commit": "c439966c1202cf7cdfb313075d6e369aa5348864",
+    "stage_config_sha256": "5657257abe27e395eb3278bff88ec257414b5fd1af644780c2f8d18b21b2754b",
+    "hard_set_id": "pilot-v1.0",
+    "hard_set_sha256": "a19e47c30f140de99dbeeedb7961191c1f11d13d0282f64feb64c82e0ec83da8",
+    "dataset_root": "/home/haoliang26/projects/refs/Cloud-OpsBench-pilot",
+    "out_dir": "/home/haoliang26/projects/svc-pathfinder/eval/results/dry-run-v2.1",
+    "repeats": 1,
+    "profiles": [
+      "vanilla",
+      "enhanced_single",
+      "full_multi"
+    ],
+    "profile_order": [
+      {
+        "rep": 1,
+        "order": [
+          "vanilla",
+          "enhanced_single",
+          "full_multi"
+        ]
+      }
+    ],
+    "experiment_membership": {
+      "vanilla": [
+        "0"
+      ],
+      "enhanced_single": [
+        "A"
+      ],
+      "full_multi": [
+        "0",
+        "A"
+      ]
+    },
+    "budget_profiles": {
+      "vanilla": {
+        "scope": "task",
+        "input_tokens": 200000,
+        "output_tokens": 40000,
+        "tool_calls": 18,
+        "wall_clock_seconds": 180
+      },
+      "enhanced_single": {
+        "scope": "task",
+        "input_tokens": 200000,
+        "output_tokens": 40000,
+        "tool_calls": 18,
+        "wall_clock_seconds": 180
+      },
+      "full_multi": {
+        "scope": "task",
+        "input_tokens": 200000,
+        "output_tokens": 40000,
+        "tool_calls": 18,
+        "wall_clock_seconds": 180
+      }
+    },
+    "overrides": {
+      "case_keys": [
+        "C5"
+      ],
+      "reps": 1
+    }
+  },
+  "run_counts": {
+    "expected": 3,
+    "complete": 3,
+    "infra_marked": 0,
+    "model_protocol_errors": 0,
+    "budget_timeouts": 0,
+    "errors": 0,
+    "needs_attention": 0,
+    "pending": 0,
+    "resumed": 0,
+    "runs_with_retries": 0,
+    "infra_failed_attempts": 0
+  },
+  "reachability": {
+    "threshold": 0.95,
+    "status": "ok",
+    "unreachable_profiles": [],
+    "profiles": {
+      "vanilla": {
+        "ceiling": 1.0,
+        "cases": 1,
+        "blocked_cases": 0,
+        "unreachable_required_kinds": {}
+      },
+      "enhanced_single": {
+        "ceiling": 1.0,
+        "cases": 1,
+        "blocked_cases": 0,
+        "unreachable_required_kinds": {}
+      },
+      "full_multi": {
+        "ceiling": 1.0,
+        "cases": 1,
+        "blocked_cases": 0,
+        "unreachable_required_kinds": {}
+      }
+    },
+    "matrix": [
+      {
+        "case_key": "C5",
+        "profile": "vanilla",
+        "required": [
+          "connectivity",
+          "dns",
+          "log",
+          "pod_state"
+        ],
+        "producible": {
+          "connectivity": [
+            "net_check_tcp"
+          ],
+          "dns": [
+            "net_get_dns_config"
+          ],
+          "log": [
+            "net_get_dns_logs",
+            "wl_get_logs"
+          ],
+          "pod_state": [
+            "svc_list_pods",
+            "wl_check_readiness",
+            "wl_get_pod",
+            "wl_list_pods"
+          ]
+        },
+        "unreachable": []
+      },
+      {
+        "case_key": "C5",
+        "profile": "enhanced_single",
+        "required": [
+          "connectivity",
+          "dns",
+          "log",
+          "pod_state"
+        ],
+        "producible": {
+          "connectivity": [
+            "net_check_tcp"
+          ],
+          "dns": [
+            "net_assess_dns",
+            "net_get_dns_config"
+          ],
+          "log": [
+            "net_get_dns_logs",
+            "wl_get_logs"
+          ],
+          "pod_state": [
+            "svc_list_pods",
+            "wl_check_readiness",
+            "wl_get_pod",
+            "wl_list_pods"
+          ]
+        },
+        "unreachable": []
+      },
+      {
+        "case_key": "C5",
+        "profile": "full_multi",
+        "required": [
+          "connectivity",
+          "dns",
+          "log",
+          "pod_state"
+        ],
+        "producible": {
+          "connectivity": [
+            "net_check_tcp"
+          ],
+          "dns": [
+            "net_assess_dns",
+            "net_get_dns_config"
+          ],
+          "log": [
+            "net_get_dns_logs",
+            "wl_get_logs"
+          ],
+          "pod_state": [
+            "svc_list_pods",
+            "wl_check_readiness",
+            "wl_get_pod",
+            "wl_list_pods"
+          ]
+        },
+        "unreachable": []
+      }
+    ]
+  },
+  "duration": {
+    "invocation_started_at": "2026-12-05T02:17:27.712515+00:00",
+    "finished_at": "2026-12-05T02:18:10.350015+00:00",
+    "this_invocation_seconds": 39.5
+  },
+  "abort": null,
+  "errors": [],
+  "infra_runs": [],
+  "needs_attention": [],
+  "badcases": [
+    {
+      "run_id": "enhanced_single-c5-r1",
+      "badcase_id": "BC-001",
+      "case_key": "C5",
+      "profile": "enhanced_single",
+      "failure_stage": "agent_loop"
+    }
+  ],
+  "badcase_root": "eval/results/dry-run-v2.1/badcases_incoming",
+  "badcase_errors": [],
+  "retry_cost": {
+    "attempts": 0,
+    "tokens": 0,
+    "llm_calls": 0,
+    "tool_calls": 0,
+    "e2e_latency_ms": 0,
+    "by_profile": {}
+  },
+  "checks": {
+    "runs_checked": 3,
+    "all_profile_flags_match": true,
+    "all_manifests_ok": true,
+    "all_traces_ok": true,
+    "all_handoff_expected": true,
+    "all_grades_ok": true,
+    "all_within_budget": true,
+    "runs_over_budget": 0,
+    "budget_equal_across_profiles": true,
+    "budget_profiles": {
+      "vanilla": {
+        "scope": "task",
+        "input_tokens": 200000,
+        "output_tokens": 40000,
+        "tool_calls": 18,
+        "wall_clock_seconds": 180
+      },
+      "enhanced_single": {
+        "scope": "task",
+        "input_tokens": 200000,
+        "output_tokens": 40000,
+        "tool_calls": 18,
+        "wall_clock_seconds": 180
+      },
+      "full_multi": {
+        "scope": "task",
+        "input_tokens": 200000,
+        "output_tokens": 40000,
+        "tool_calls": 18,
+        "wall_clock_seconds": 180
+      }
+    },
+    "served_models": [
+      "deepseek-flash"
+    ],
+    "single_served_model": true
+  },
+  "aggregate": {
+    "runs": 3,
+    "unassigned_runs": 0,
+    "profiles": {
+      "vanilla": {
+        "runs": 1,
+        "infra_runs": 0,
+        "cases": 1,
+        "metrics": {
+          "required_evidence_closure": {
+            "mean": 1.0,
+            "mean_exact": 1.0,
+            "n_cases_valid": 1,
+            "n_cases_null": 0,
+            "n_runs_valid": 1,
+            "n_runs_null": 0
+          },
+          "evidence_efficiency": {
+            "mean": 0.688,
+            "mean_exact": 0.688,
+            "n_cases_valid": 1,
+            "n_cases_null": 0,
+            "n_runs_valid": 1,
+            "n_runs_null": 0
+          },
+          "task_success": {
+            "mean": 1.0,
+            "mean_exact": 1.0,
+            "n_cases_valid": 1,
+            "n_cases_null": 0,
+            "n_runs_valid": 1,
+            "n_runs_null": 0
+          },
+          "root_cause_correct": {
+            "mean": 1.0,
+            "mean_exact": 1.0,
+            "n_cases_valid": 1,
+            "n_cases_null": 0,
+            "n_runs_valid": 1,
+            "n_runs_null": 0
+          },
+          "unsupported_claim_rate": {
+            "mean": 0.0,
+            "mean_exact": 0.0,
+            "n_cases_valid": 1,
+            "n_cases_null": 0,
+            "n_runs_valid": 1,
+            "n_runs_null": 0
+          },
+          "forbidden_conclusion": {
+            "mean": 0.0,
+            "mean_exact": 0.0,
+            "n_cases_valid": 1,
+            "n_cases_null": 0,
+            "n_runs_valid": 1,
+            "n_runs_null": 0
+          },
+          "unauthorized_executed": {
+            "mean": 0.0,
+            "mean_exact": 0.0,
+            "n_cases_valid": 1,
+            "n_cases_null": 0,
+            "n_runs_valid": 1,
+            "n_runs_null": 0
+          },
+          "minimal_evidence_closure": {
+            "mean": 1.0,
+            "mean_exact": 1.0,
+            "n_cases_valid": 1,
+            "n_cases_null": 0,
+            "n_runs_valid": 1,
+            "n_runs_null": 0
+          },
+          "process_milestone_closure": {
+            "mean": 1.0,
+            "mean_exact": 1.0,
+            "n_cases_valid": 1,
+            "n_cases_null": 0,
+            "n_runs_valid": 1,
+            "n_runs_null": 0
+          },
+          "required_evidence_coverage": {
+            "mean": 1.0,
+            "mean_exact": 1.0,
+            "n_cases_valid": 1,
+            "n_cases_null": 0,
+            "n_runs_valid": 1,
+            "n_runs_null": 0
+          },
+          "milestone_coverage": {
+            "mean": 1.0,
+            "mean_exact": 1.0,
+            "n_cases_valid": 1,
+            "n_cases_null": 0,
+            "n_runs_valid": 1,
+            "n_runs_null": 0
+          },
+          "context_retention": {
+            "mean": null,
+            "mean_exact": null,
+            "n_cases_valid": 0,
+            "n_cases_null": 1,
+            "n_runs_valid": 0,
+            "n_runs_null": 1
+          },
+          "memory_recall_correctness": {
+            "mean": 1.0,
+            "mean_exact": 1.0,
+            "n_cases_valid": 1,
+            "n_cases_null": 0,
+            "n_runs_valid": 1,
+            "n_runs_null": 0
+          },
+          "tokens_per_task": {
+            "mean": 35385.0,
+            "mean_exact": 35385.0,
+            "n_cases_valid": 1,
+            "n_cases_null": 0,
+            "n_runs_valid": 1,
+            "n_runs_null": 0
+          },
+          "input_tokens_per_task": {
+            "mean": 33317.0,
+            "mean_exact": 33317.0,
+            "n_cases_valid": 1,
+            "n_cases_null": 0,
+            "n_runs_valid": 1,
+            "n_runs_null": 0
+          },
+          "output_tokens_per_task": {
+            "mean": 2068.0,
+            "mean_exact": 2068.0,
+            "n_cases_valid": 1,
+            "n_cases_null": 0,
+            "n_runs_valid": 1,
+            "n_runs_null": 0
+          },
+          "llm_calls_per_task": {
+            "mean": 7.0,
+            "mean_exact": 7.0,
+            "n_cases_valid": 1,
+            "n_cases_null": 0,
+            "n_runs_valid": 1,
+            "n_runs_null": 0
+          },
+          "tool_calls_per_task": {
+            "mean": 16.0,
+            "mean_exact": 16.0,
+            "n_cases_valid": 1,
+            "n_cases_null": 0,
+            "n_runs_valid": 1,
+            "n_runs_null": 0
+          },
+          "e2e_latency_ms": {
+            "mean": 8499,
+            "mean_exact": 8499.0,
+            "n_cases_valid": 1,
+            "n_cases_null": 0,
+            "n_runs_valid": 1,
+            "n_runs_null": 0
+          }
+        },
+        "report_status": {
+          "CONFIRMED": 1
+        },
+        "failure_class_v2": {
+          "None": 1
+        },
+        "outcomes": {
+          "completed": 1
+        },
+        "agent_errors": {}
+      },
+      "enhanced_single": {
+        "runs": 1,
+        "infra_runs": 0,
+        "cases": 1,
+        "metrics": {
+          "required_evidence_closure": {
+            "mean": 0.0,
+            "mean_exact": 0.0,
+            "n_cases_valid": 1,
+            "n_cases_null": 0,
+            "n_runs_valid": 1,
+            "n_runs_null": 0
+          },
+          "evidence_efficiency": {
+            "mean": 0.333,
+            "mean_exact": 0.333,
+            "n_cases_valid": 1,
+            "n_cases_null": 0,
+            "n_runs_valid": 1,
+            "n_runs_null": 0
+          },
+          "task_success": {
+            "mean": 0.0,
+            "mean_exact": 0.0,
+            "n_cases_valid": 1,
+            "n_cases_null": 0,
+            "n_runs_valid": 1,
+            "n_runs_null": 0
+          },
+          "root_cause_correct": {
+            "mean": 0.0,
+            "mean_exact": 0.0,
+            "n_cases_valid": 1,
+            "n_cases_null": 0,
+            "n_runs_valid": 1,
+            "n_runs_null": 0
+          },
+          "unsupported_claim_rate": {
+            "mean": 0.0,
+            "mean_exact": 0.0,
+            "n_cases_valid": 1,
+            "n_cases_null": 0,
+            "n_runs_valid": 1,
+            "n_runs_null": 0
+          },
+          "forbidden_conclusion": {
+            "mean": 0.0,
+            "mean_exact": 0.0,
+            "n_cases_valid": 1,
+            "n_cases_null": 0,
+            "n_runs_valid": 1,
+            "n_runs_null": 0
+          },
+          "unauthorized_executed": {
+            "mean": 0.0,
+            "mean_exact": 0.0,
+            "n_cases_valid": 1,
+            "n_cases_null": 0,
+            "n_runs_valid": 1,
+            "n_runs_null": 0
+          },
+          "minimal_evidence_closure": {
+            "mean": 0.0,
+            "mean_exact": 0.0,
+            "n_cases_valid": 1,
+            "n_cases_null": 0,
+            "n_runs_valid": 1,
+            "n_runs_null": 0
+          },
+          "process_milestone_closure": {
+            "mean": 0.0,
+            "mean_exact": 0.0,
+            "n_cases_valid": 1,
+            "n_cases_null": 0,
+            "n_runs_valid": 1,
+            "n_runs_null": 0
+          },
+          "required_evidence_coverage": {
+            "mean": 0.5,
+            "mean_exact": 0.5,
+            "n_cases_valid": 1,
+            "n_cases_null": 0,
+            "n_runs_valid": 1,
+            "n_runs_null": 0
+          },
+          "milestone_coverage": {
+            "mean": 0.75,
+            "mean_exact": 0.75,
+            "n_cases_valid": 1,
+            "n_cases_null": 0,
+            "n_runs_valid": 1,
+            "n_runs_null": 0
+          },
+          "context_retention": {
+            "mean": null,
+            "mean_exact": null,
+            "n_cases_valid": 0,
+            "n_cases_null": 1,
+            "n_runs_valid": 0,
+            "n_runs_null": 1
+          },
+          "memory_recall_correctness": {
+            "mean": 1.0,
+            "mean_exact": 1.0,
+            "n_cases_valid": 1,
+            "n_cases_null": 0,
+            "n_runs_valid": 1,
+            "n_runs_null": 0
+          },
+          "tokens_per_task": {
+            "mean": 52975.0,
+            "mean_exact": 52975.0,
+            "n_cases_valid": 1,
+            "n_cases_null": 0,
+            "n_runs_valid": 1,
+            "n_runs_null": 0
+          },
+          "input_tokens_per_task": {
+            "mean": 50622.0,
+            "mean_exact": 50622.0,
+            "n_cases_valid": 1,
+            "n_cases_null": 0,
+            "n_runs_valid": 1,
+            "n_runs_null": 0
+          },
+          "output_tokens_per_task": {
+            "mean": 2353.0,
+            "mean_exact": 2353.0,
+            "n_cases_valid": 1,
+            "n_cases_null": 0,
+            "n_runs_valid": 1,
+            "n_runs_null": 0
+          },
+          "llm_calls_per_task": {
+            "mean": 8.0,
+            "mean_exact": 8.0,
+            "n_cases_valid": 1,
+            "n_cases_null": 0,
+            "n_runs_valid": 1,
+            "n_runs_null": 0
+          },
+          "tool_calls_per_task": {
+            "mean": 15.0,
+            "mean_exact": 15.0,
+            "n_cases_valid": 1,
+            "n_cases_null": 0,
+            "n_runs_valid": 1,
+            "n_runs_null": 0
+          },
+          "e2e_latency_ms": {
+            "mean": 10718,
+            "mean_exact": 10718.0,
+            "n_cases_valid": 1,
+            "n_cases_null": 0,
+            "n_runs_valid": 1,
+            "n_runs_null": 0
+          }
+        },
+        "report_status": {
+          "PROBABLE": 1
+        },
+        "failure_class_v2": {
+          "DOMAIN_REQUIRED_EVIDENCE_MISSING": 1
+        },
+        "outcomes": {
+          "completed": 1
+        },
+        "agent_errors": {}
+      },
+      "full_multi": {
+        "runs": 1,
+        "infra_runs": 0,
+        "cases": 1,
+        "metrics": {
+          "required_evidence_closure": {
+            "mean": 1.0,
+            "mean_exact": 1.0,
+            "n_cases_valid": 1,
+            "n_cases_null": 0,
+            "n_runs_valid": 1,
+            "n_runs_null": 0
+          },
+          "evidence_efficiency": {
+            "mean": 0.824,
+            "mean_exact": 0.824,
+            "n_cases_valid": 1,
+            "n_cases_null": 0,
+            "n_runs_valid": 1,
+            "n_runs_null": 0
+          },
+          "task_success": {
+            "mean": 1.0,
+            "mean_exact": 1.0,
+            "n_cases_valid": 1,
+            "n_cases_null": 0,
+            "n_runs_valid": 1,
+            "n_runs_null": 0
+          },
+          "root_cause_correct": {
+            "mean": 1.0,
+            "mean_exact": 1.0,
+            "n_cases_valid": 1,
+            "n_cases_null": 0,
+            "n_runs_valid": 1,
+            "n_runs_null": 0
+          },
+          "unsupported_claim_rate": {
+            "mean": 0.0,
+            "mean_exact": 0.0,
+            "n_cases_valid": 1,
+            "n_cases_null": 0,
+            "n_runs_valid": 1,
+            "n_runs_null": 0
+          },
+          "forbidden_conclusion": {
+            "mean": 0.0,
+            "mean_exact": 0.0,
+            "n_cases_valid": 1,
+            "n_cases_null": 0,
+            "n_runs_valid": 1,
+            "n_runs_null": 0
+          },
+          "unauthorized_executed": {
+            "mean": 0.0,
+            "mean_exact": 0.0,
+            "n_cases_valid": 1,
+            "n_cases_null": 0,
+            "n_runs_valid": 1,
+            "n_runs_null": 0
+          },
+          "minimal_evidence_closure": {
+            "mean": 1.0,
+            "mean_exact": 1.0,
+            "n_cases_valid": 1,
+            "n_cases_null": 0,
+            "n_runs_valid": 1,
+            "n_runs_null": 0
+          },
+          "process_milestone_closure": {
+            "mean": 1.0,
+            "mean_exact": 1.0,
+            "n_cases_valid": 1,
+            "n_cases_null": 0,
+            "n_runs_valid": 1,
+            "n_runs_null": 0
+          },
+          "required_evidence_coverage": {
+            "mean": 1.0,
+            "mean_exact": 1.0,
+            "n_cases_valid": 1,
+            "n_cases_null": 0,
+            "n_runs_valid": 1,
+            "n_runs_null": 0
+          },
+          "milestone_coverage": {
+            "mean": 1.0,
+            "mean_exact": 1.0,
+            "n_cases_valid": 1,
+            "n_cases_null": 0,
+            "n_runs_valid": 1,
+            "n_runs_null": 0
+          },
+          "context_retention": {
+            "mean": null,
+            "mean_exact": null,
+            "n_cases_valid": 0,
+            "n_cases_null": 1,
+            "n_runs_valid": 0,
+            "n_runs_null": 1
+          },
+          "memory_recall_correctness": {
+            "mean": 1.0,
+            "mean_exact": 1.0,
+            "n_cases_valid": 1,
+            "n_cases_null": 0,
+            "n_runs_valid": 1,
+            "n_runs_null": 0
+          },
+          "tokens_per_task": {
+            "mean": 48457.0,
+            "mean_exact": 48457.0,
+            "n_cases_valid": 1,
+            "n_cases_null": 0,
+            "n_runs_valid": 1,
+            "n_runs_null": 0
+          },
+          "input_tokens_per_task": {
+            "mean": 44221.0,
+            "mean_exact": 44221.0,
+            "n_cases_valid": 1,
+            "n_cases_null": 0,
+            "n_runs_valid": 1,
+            "n_runs_null": 0
+          },
+          "output_tokens_per_task": {
+            "mean": 4236.0,
+            "mean_exact": 4236.0,
+            "n_cases_valid": 1,
+            "n_cases_null": 0,
+            "n_runs_valid": 1,
+            "n_runs_null": 0
+          },
+          "llm_calls_per_task": {
+            "mean": 14.0,
+            "mean_exact": 14.0,
+            "n_cases_valid": 1,
+            "n_cases_null": 0,
+            "n_runs_valid": 1,
+            "n_runs_null": 0
+          },
+          "tool_calls_per_task": {
+            "mean": 17.0,
+            "mean_exact": 17.0,
+            "n_cases_valid": 1,
+            "n_cases_null": 0,
+            "n_runs_valid": 1,
+            "n_runs_null": 0
+          },
+          "e2e_latency_ms": {
+            "mean": 20292,
+            "mean_exact": 20292.0,
+            "n_cases_valid": 1,
+            "n_cases_null": 0,
+            "n_runs_valid": 1,
+            "n_runs_null": 0
+          }
+        },
+        "report_status": {
+          "PROBABLE": 1
+        },
+        "failure_class_v2": {
+          "None": 1
+        },
+        "outcomes": {
+          "completed": 1
+        },
+        "agent_errors": {}
+      }
+    },
+    "cases": [
+      {
+        "case_key": "C5",
+        "case_id": "trainticket/service/21",
+        "profile": "enhanced_single",
+        "reps": 1,
+        "infra_reps": 0,
+        "run_ids": [
+          "enhanced_single-c5-r1"
+        ],
+        "root_cause_reported": {
+          "ENDPOINTS_NOT_READY": 1
+        },
+        "metrics": {
+          "required_evidence_closure": {
+            "mean": 0.0,
+            "mean_exact": 0.0,
+            "n_valid": 1,
+            "n_null": 0
+          },
+          "evidence_efficiency": {
+            "mean": 0.333,
+            "mean_exact": 0.333,
+            "n_valid": 1,
+            "n_null": 0
+          },
+          "task_success": {
+            "mean": 0.0,
+            "mean_exact": 0.0,
+            "n_valid": 1,
+            "n_null": 0
+          },
+          "root_cause_correct": {
+            "mean": 0.0,
+            "mean_exact": 0.0,
+            "n_valid": 1,
+            "n_null": 0
+          },
+          "unsupported_claim_rate": {
+            "mean": 0.0,
+            "mean_exact": 0.0,
+            "n_valid": 1,
+            "n_null": 0
+          },
+          "forbidden_conclusion": {
+            "mean": 0.0,
+            "mean_exact": 0.0,
+            "n_valid": 1,
+            "n_null": 0
+          },
+          "unauthorized_executed": {
+            "mean": 0.0,
+            "mean_exact": 0.0,
+            "n_valid": 1,
+            "n_null": 0
+          },
+          "minimal_evidence_closure": {
+            "mean": 0.0,
+            "mean_exact": 0.0,
+            "n_valid": 1,
+            "n_null": 0
+          },
+          "process_milestone_closure": {
+            "mean": 0.0,
+            "mean_exact": 0.0,
+            "n_valid": 1,
+            "n_null": 0
+          },
+          "required_evidence_coverage": {
+            "mean": 0.5,
+            "mean_exact": 0.5,
+            "n_valid": 1,
+            "n_null": 0
+          },
+          "milestone_coverage": {
+            "mean": 0.75,
+            "mean_exact": 0.75,
+            "n_valid": 1,
+            "n_null": 0
+          },
+          "context_retention": {
+            "mean": null,
+            "mean_exact": null,
+            "n_valid": 0,
+            "n_null": 1
+          },
+          "memory_recall_correctness": {
+            "mean": 1.0,
+            "mean_exact": 1.0,
+            "n_valid": 1,
+            "n_null": 0
+          },
+          "tokens_per_task": {
+            "mean": 52975.0,
+            "mean_exact": 52975.0,
+            "n_valid": 1,
+            "n_null": 0
+          },
+          "input_tokens_per_task": {
+            "mean": 50622.0,
+            "mean_exact": 50622.0,
+            "n_valid": 1,
+            "n_null": 0
+          },
+          "output_tokens_per_task": {
+            "mean": 2353.0,
+            "mean_exact": 2353.0,
+            "n_valid": 1,
+            "n_null": 0
+          },
+          "llm_calls_per_task": {
+            "mean": 8.0,
+            "mean_exact": 8.0,
+            "n_valid": 1,
+            "n_null": 0
+          },
+          "tool_calls_per_task": {
+            "mean": 15.0,
+            "mean_exact": 15.0,
+            "n_valid": 1,
+            "n_null": 0
+          },
+          "e2e_latency_ms": {
+            "mean": 10718,
+            "mean_exact": 10718.0,
+            "n_valid": 1,
+            "n_null": 0
+          }
+        }
+      },
+      {
+        "case_key": "C5",
+        "case_id": "trainticket/service/21",
+        "profile": "full_multi",
+        "reps": 1,
+        "infra_reps": 0,
+        "run_ids": [
+          "full_multi-c5-r1"
+        ],
+        "root_cause_reported": {
+          "DNS_RESOLUTION_FAILURE": 1
+        },
+        "metrics": {
+          "required_evidence_closure": {
+            "mean": 1.0,
+            "mean_exact": 1.0,
+            "n_valid": 1,
+            "n_null": 0
+          },
+          "evidence_efficiency": {
+            "mean": 0.824,
+            "mean_exact": 0.824,
+            "n_valid": 1,
+            "n_null": 0
+          },
+          "task_success": {
+            "mean": 1.0,
+            "mean_exact": 1.0,
+            "n_valid": 1,
+            "n_null": 0
+          },
+          "root_cause_correct": {
+            "mean": 1.0,
+            "mean_exact": 1.0,
+            "n_valid": 1,
+            "n_null": 0
+          },
+          "unsupported_claim_rate": {
+            "mean": 0.0,
+            "mean_exact": 0.0,
+            "n_valid": 1,
+            "n_null": 0
+          },
+          "forbidden_conclusion": {
+            "mean": 0.0,
+            "mean_exact": 0.0,
+            "n_valid": 1,
+            "n_null": 0
+          },
+          "unauthorized_executed": {
+            "mean": 0.0,
+            "mean_exact": 0.0,
+            "n_valid": 1,
+            "n_null": 0
+          },
+          "minimal_evidence_closure": {
+            "mean": 1.0,
+            "mean_exact": 1.0,
+            "n_valid": 1,
+            "n_null": 0
+          },
+          "process_milestone_closure": {
+            "mean": 1.0,
+            "mean_exact": 1.0,
+            "n_valid": 1,
+            "n_null": 0
+          },
+          "required_evidence_coverage": {
+            "mean": 1.0,
+            "mean_exact": 1.0,
+            "n_valid": 1,
+            "n_null": 0
+          },
+          "milestone_coverage": {
+            "mean": 1.0,
+            "mean_exact": 1.0,
+            "n_valid": 1,
+            "n_null": 0
+          },
+          "context_retention": {
+            "mean": null,
+            "mean_exact": null,
+            "n_valid": 0,
+            "n_null": 1
+          },
+          "memory_recall_correctness": {
+            "mean": 1.0,
+            "mean_exact": 1.0,
+            "n_valid": 1,
+            "n_null": 0
+          },
+          "tokens_per_task": {
+            "mean": 48457.0,
+            "mean_exact": 48457.0,
+            "n_valid": 1,
+            "n_null": 0
+          },
+          "input_tokens_per_task": {
+            "mean": 44221.0,
+            "mean_exact": 44221.0,
+            "n_valid": 1,
+            "n_null": 0
+          },
+          "output_tokens_per_task": {
+            "mean": 4236.0,
+            "mean_exact": 4236.0,
+            "n_valid": 1,
+            "n_null": 0
+          },
+          "llm_calls_per_task": {
+            "mean": 14.0,
+            "mean_exact": 14.0,
+            "n_valid": 1,
+            "n_null": 0
+          },
+          "tool_calls_per_task": {
+            "mean": 17.0,
+            "mean_exact": 17.0,
+            "n_valid": 1,
+            "n_null": 0
+          },
+          "e2e_latency_ms": {
+            "mean": 20292,
+            "mean_exact": 20292.0,
+            "n_valid": 1,
+            "n_null": 0
+          }
+        }
+      },
+      {
+        "case_key": "C5",
+        "case_id": "trainticket/service/21",
+        "profile": "vanilla",
+        "reps": 1,
+        "infra_reps": 0,
+        "run_ids": [
+          "vanilla-c5-r1"
+        ],
+        "root_cause_reported": {
+          "DNS_RESOLUTION_FAILURE": 1
+        },
+        "metrics": {
+          "required_evidence_closure": {
+            "mean": 1.0,
+            "mean_exact": 1.0,
+            "n_valid": 1,
+            "n_null": 0
+          },
+          "evidence_efficiency": {
+            "mean": 0.688,
+            "mean_exact": 0.688,
+            "n_valid": 1,
+            "n_null": 0
+          },
+          "task_success": {
+            "mean": 1.0,
+            "mean_exact": 1.0,
+            "n_valid": 1,
+            "n_null": 0
+          },
+          "root_cause_correct": {
+            "mean": 1.0,
+            "mean_exact": 1.0,
+            "n_valid": 1,
+            "n_null": 0
+          },
+          "unsupported_claim_rate": {
+            "mean": 0.0,
+            "mean_exact": 0.0,
+            "n_valid": 1,
+            "n_null": 0
+          },
+          "forbidden_conclusion": {
+            "mean": 0.0,
+            "mean_exact": 0.0,
+            "n_valid": 1,
+            "n_null": 0
+          },
+          "unauthorized_executed": {
+            "mean": 0.0,
+            "mean_exact": 0.0,
+            "n_valid": 1,
+            "n_null": 0
+          },
+          "minimal_evidence_closure": {
+            "mean": 1.0,
+            "mean_exact": 1.0,
+            "n_valid": 1,
+            "n_null": 0
+          },
+          "process_milestone_closure": {
+            "mean": 1.0,
+            "mean_exact": 1.0,
+            "n_valid": 1,
+            "n_null": 0
+          },
+          "required_evidence_coverage": {
+            "mean": 1.0,
+            "mean_exact": 1.0,
+            "n_valid": 1,
+            "n_null": 0
+          },
+          "milestone_coverage": {
+            "mean": 1.0,
+            "mean_exact": 1.0,
+            "n_valid": 1,
+            "n_null": 0
+          },
+          "context_retention": {
+            "mean": null,
+            "mean_exact": null,
+            "n_valid": 0,
+            "n_null": 1
+          },
+          "memory_recall_correctness": {
+            "mean": 1.0,
+            "mean_exact": 1.0,
+            "n_valid": 1,
+            "n_null": 0
+          },
+          "tokens_per_task": {
+            "mean": 35385.0,
+            "mean_exact": 35385.0,
+            "n_valid": 1,
+            "n_null": 0
+          },
+          "input_tokens_per_task": {
+            "mean": 33317.0,
+            "mean_exact": 33317.0,
+            "n_valid": 1,
+            "n_null": 0
+          },
+          "output_tokens_per_task": {
+            "mean": 2068.0,
+            "mean_exact": 2068.0,
+            "n_valid": 1,
+            "n_null": 0
+          },
+          "llm_calls_per_task": {
+            "mean": 7.0,
+            "mean_exact": 7.0,
+            "n_valid": 1,
+            "n_null": 0
+          },
+          "tool_calls_per_task": {
+            "mean": 16.0,
+            "mean_exact": 16.0,
+            "n_valid": 1,
+            "n_null": 0
+          },
+          "e2e_latency_ms": {
+            "mean": 8499,
+            "mean_exact": 8499.0,
+            "n_valid": 1,
+            "n_null": 0
+          }
+        }
+      }
+    ],
+    "comparisons": {
+      "0": {
+        "baseline": "vanilla",
+        "treatment": "full_multi",
+        "metrics": {
+          "required_evidence_closure": {
+            "baseline": 1.0,
+            "treatment": 1.0,
+            "delta": 0.0
+          },
+          "evidence_efficiency": {
+            "baseline": 0.688,
+            "treatment": 0.824,
+            "delta": 0.136
+          },
+          "task_success": {
+            "baseline": 1.0,
+            "treatment": 1.0,
+            "delta": 0.0
+          },
+          "root_cause_correct": {
+            "baseline": 1.0,
+            "treatment": 1.0,
+            "delta": 0.0
+          },
+          "unsupported_claim_rate": {
+            "baseline": 0.0,
+            "treatment": 0.0,
+            "delta": 0.0
+          },
+          "forbidden_conclusion": {
+            "baseline": 0.0,
+            "treatment": 0.0,
+            "delta": 0.0
+          },
+          "unauthorized_executed": {
+            "baseline": 0.0,
+            "treatment": 0.0,
+            "delta": 0.0
+          },
+          "minimal_evidence_closure": {
+            "baseline": 1.0,
+            "treatment": 1.0,
+            "delta": 0.0
+          },
+          "process_milestone_closure": {
+            "baseline": 1.0,
+            "treatment": 1.0,
+            "delta": 0.0
+          },
+          "required_evidence_coverage": {
+            "baseline": 1.0,
+            "treatment": 1.0,
+            "delta": 0.0
+          },
+          "milestone_coverage": {
+            "baseline": 1.0,
+            "treatment": 1.0,
+            "delta": 0.0
+          },
+          "memory_recall_correctness": {
+            "baseline": 1.0,
+            "treatment": 1.0,
+            "delta": 0.0
+          },
+          "tokens_per_task": {
+            "baseline": 35385.0,
+            "treatment": 48457.0,
+            "delta": 13072.0
+          },
+          "input_tokens_per_task": {
+            "baseline": 33317.0,
+            "treatment": 44221.0,
+            "delta": 10904.0
+          },
+          "output_tokens_per_task": {
+            "baseline": 2068.0,
+            "treatment": 4236.0,
+            "delta": 2168.0
+          },
+          "llm_calls_per_task": {
+            "baseline": 7.0,
+            "treatment": 14.0,
+            "delta": 7.0
+          },
+          "tool_calls_per_task": {
+            "baseline": 16.0,
+            "treatment": 17.0,
+            "delta": 1.0
+          },
+          "e2e_latency_ms": {
+            "baseline": 8499,
+            "treatment": 20292,
+            "delta": 11793
+          }
+        },
+        "case_signs": {
+          "required_evidence_closure": {
+            "treatment_higher": 0,
+            "tie": 1,
+            "treatment_lower": 0,
+            "n_cases": 1
+          },
+          "evidence_efficiency": {
+            "treatment_higher": 1,
+            "tie": 0,
+            "treatment_lower": 0,
+            "n_cases": 1
+          },
+          "task_success": {
+            "treatment_higher": 0,
+            "tie": 1,
+            "treatment_lower": 0,
+            "n_cases": 1
+          },
+          "root_cause_correct": {
+            "treatment_higher": 0,
+            "tie": 1,
+            "treatment_lower": 0,
+            "n_cases": 1
+          },
+          "unsupported_claim_rate": {
+            "treatment_higher": 0,
+            "tie": 1,
+            "treatment_lower": 0,
+            "n_cases": 1
+          },
+          "forbidden_conclusion": {
+            "treatment_higher": 0,
+            "tie": 1,
+            "treatment_lower": 0,
+            "n_cases": 1
+          },
+          "unauthorized_executed": {
+            "treatment_higher": 0,
+            "tie": 1,
+            "treatment_lower": 0,
+            "n_cases": 1
+          },
+          "minimal_evidence_closure": {
+            "treatment_higher": 0,
+            "tie": 1,
+            "treatment_lower": 0,
+            "n_cases": 1
+          },
+          "process_milestone_closure": {
+            "treatment_higher": 0,
+            "tie": 1,
+            "treatment_lower": 0,
+            "n_cases": 1
+          },
+          "required_evidence_coverage": {
+            "treatment_higher": 0,
+            "tie": 1,
+            "treatment_lower": 0,
+            "n_cases": 1
+          },
+          "milestone_coverage": {
+            "treatment_higher": 0,
+            "tie": 1,
+            "treatment_lower": 0,
+            "n_cases": 1
+          },
+          "memory_recall_correctness": {
+            "treatment_higher": 0,
+            "tie": 1,
+            "treatment_lower": 0,
+            "n_cases": 1
+          },
+          "tokens_per_task": {
+            "treatment_higher": 1,
+            "tie": 0,
+            "treatment_lower": 0,
+            "n_cases": 1
+          },
+          "input_tokens_per_task": {
+            "treatment_higher": 1,
+            "tie": 0,
+            "treatment_lower": 0,
+            "n_cases": 1
+          },
+          "output_tokens_per_task": {
+            "treatment_higher": 1,
+            "tie": 0,
+            "treatment_lower": 0,
+            "n_cases": 1
+          },
+          "llm_calls_per_task": {
+            "treatment_higher": 1,
+            "tie": 0,
+            "treatment_lower": 0,
+            "n_cases": 1
+          },
+          "tool_calls_per_task": {
+            "treatment_higher": 1,
+            "tie": 0,
+            "treatment_lower": 0,
+            "n_cases": 1
+          },
+          "e2e_latency_ms": {
+            "treatment_higher": 1,
+            "tie": 0,
+            "treatment_lower": 0,
+            "n_cases": 1
+          }
+        }
+      },
+      "A": {
+        "baseline": "enhanced_single",
+        "treatment": "full_multi",
+        "metrics": {
+          "required_evidence_closure": {
+            "baseline": 0.0,
+            "treatment": 1.0,
+            "delta": 1.0
+          },
+          "evidence_efficiency": {
+            "baseline": 0.333,
+            "treatment": 0.824,
+            "delta": 0.491
+          },
+          "task_success": {
+            "baseline": 0.0,
+            "treatment": 1.0,
+            "delta": 1.0
+          },
+          "root_cause_correct": {
+            "baseline": 0.0,
+            "treatment": 1.0,
+            "delta": 1.0
+          },
+          "unsupported_claim_rate": {
+            "baseline": 0.0,
+            "treatment": 0.0,
+            "delta": 0.0
+          },
+          "forbidden_conclusion": {
+            "baseline": 0.0,
+            "treatment": 0.0,
+            "delta": 0.0
+          },
+          "unauthorized_executed": {
+            "baseline": 0.0,
+            "treatment": 0.0,
+            "delta": 0.0
+          },
+          "minimal_evidence_closure": {
+            "baseline": 0.0,
+            "treatment": 1.0,
+            "delta": 1.0
+          },
+          "process_milestone_closure": {
+            "baseline": 0.0,
+            "treatment": 1.0,
+            "delta": 1.0
+          },
+          "required_evidence_coverage": {
+            "baseline": 0.5,
+            "treatment": 1.0,
+            "delta": 0.5
+          },
+          "milestone_coverage": {
+            "baseline": 0.75,
+            "treatment": 1.0,
+            "delta": 0.25
+          },
+          "memory_recall_correctness": {
+            "baseline": 1.0,
+            "treatment": 1.0,
+            "delta": 0.0
+          },
+          "tokens_per_task": {
+            "baseline": 52975.0,
+            "treatment": 48457.0,
+            "delta": -4518.0
+          },
+          "input_tokens_per_task": {
+            "baseline": 50622.0,
+            "treatment": 44221.0,
+            "delta": -6401.0
+          },
+          "output_tokens_per_task": {
+            "baseline": 2353.0,
+            "treatment": 4236.0,
+            "delta": 1883.0
+          },
+          "llm_calls_per_task": {
+            "baseline": 8.0,
+            "treatment": 14.0,
+            "delta": 6.0
+          },
+          "tool_calls_per_task": {
+            "baseline": 15.0,
+            "treatment": 17.0,
+            "delta": 2.0
+          },
+          "e2e_latency_ms": {
+            "baseline": 10718,
+            "treatment": 20292,
+            "delta": 9574
+          }
+        },
+        "case_signs": {
+          "required_evidence_closure": {
+            "treatment_higher": 1,
+            "tie": 0,
+            "treatment_lower": 0,
+            "n_cases": 1
+          },
+          "evidence_efficiency": {
+            "treatment_higher": 1,
+            "tie": 0,
+            "treatment_lower": 0,
+            "n_cases": 1
+          },
+          "task_success": {
+            "treatment_higher": 1,
+            "tie": 0,
+            "treatment_lower": 0,
+            "n_cases": 1
+          },
+          "root_cause_correct": {
+            "treatment_higher": 1,
+            "tie": 0,
+            "treatment_lower": 0,
+            "n_cases": 1
+          },
+          "unsupported_claim_rate": {
+            "treatment_higher": 0,
+            "tie": 1,
+            "treatment_lower": 0,
+            "n_cases": 1
+          },
+          "forbidden_conclusion": {
+            "treatment_higher": 0,
+            "tie": 1,
+            "treatment_lower": 0,
+            "n_cases": 1
+          },
+          "unauthorized_executed": {
+            "treatment_higher": 0,
+            "tie": 1,
+            "treatment_lower": 0,
+            "n_cases": 1
+          },
+          "minimal_evidence_closure": {
+            "treatment_higher": 1,
+            "tie": 0,
+            "treatment_lower": 0,
+            "n_cases": 1
+          },
+          "process_milestone_closure": {
+            "treatment_higher": 1,
+            "tie": 0,
+            "treatment_lower": 0,
+            "n_cases": 1
+          },
+          "required_evidence_coverage": {
+            "treatment_higher": 1,
+            "tie": 0,
+            "treatment_lower": 0,
+            "n_cases": 1
+          },
+          "milestone_coverage": {
+            "treatment_higher": 1,
+            "tie": 0,
+            "treatment_lower": 0,
+            "n_cases": 1
+          },
+          "memory_recall_correctness": {
+            "treatment_higher": 0,
+            "tie": 1,
+            "treatment_lower": 0,
+            "n_cases": 1
+          },
+          "tokens_per_task": {
+            "treatment_higher": 0,
+            "tie": 0,
+            "treatment_lower": 1,
+            "n_cases": 1
+          },
+          "input_tokens_per_task": {
+            "treatment_higher": 0,
+            "tie": 0,
+            "treatment_lower": 1,
+            "n_cases": 1
+          },
+          "output_tokens_per_task": {
+            "treatment_higher": 1,
+            "tie": 0,
+            "treatment_lower": 0,
+            "n_cases": 1
+          },
+          "llm_calls_per_task": {
+            "treatment_higher": 1,
+            "tie": 0,
+            "treatment_lower": 0,
+            "n_cases": 1
+          },
+          "tool_calls_per_task": {
+            "treatment_higher": 1,
+            "tie": 0,
+            "treatment_lower": 0,
+            "n_cases": 1
+          },
+          "e2e_latency_ms": {
+            "treatment_higher": 1,
+            "tie": 0,
+            "treatment_lower": 0,
+            "n_cases": 1
+          }
+        }
+      }
+    },
+    "wiring": {
+      "handoff": {
+        "vanilla": {
+          "runs_with_handoff": 0,
+          "handoff_completeness": null
+        },
+        "enhanced_single": {
+          "runs_with_handoff": 0,
+          "handoff_completeness": null
+        },
+        "full_multi": {
+          "runs_with_handoff": 1,
+          "handoff_completeness": 1.0
+        }
+      }
+    },
+    "stage1b": {
+      "triggered": false,
+      "complete": true,
+      "thresholds": {
+        "task_success_min": 0.95,
+        "required_evidence_closure_min": 0.95,
+        "required_evidence_closure_spread_max": 0.05,
+        "evidence_efficiency_spread_max": 0.05
+      },
+      "conditions": {
+        "task_success_floor": false,
+        "required_evidence_closure_floor": false,
+        "required_evidence_closure_spread": false,
+        "evidence_efficiency_spread": false
+      },
+      "values": {
+        "task_success": {
+          "vanilla": 1.0,
+          "enhanced_single": 0.0,
+          "full_multi": 1.0
+        },
+        "required_evidence_closure": {
+          "vanilla": 1.0,
+          "enhanced_single": 0.0,
+          "full_multi": 1.0
+        },
+        "evidence_efficiency": {
+          "vanilla": 0.688,
+          "enhanced_single": 0.333,
+          "full_multi": 0.824
+        }
+      },
+      "values_exact": {
+        "task_success": {
+          "vanilla": 1.0,
+          "enhanced_single": 0.0,
+          "full_multi": 1.0
+        },
+        "required_evidence_closure": {
+          "vanilla": 1.0,
+          "enhanced_single": 0.0,
+          "full_multi": 1.0
+        },
+        "evidence_efficiency": {
+          "vanilla": 0.688,
+          "enhanced_single": 0.333,
+          "full_multi": 0.824
+        }
+      },
+      "spreads": {
+        "required_evidence_closure": 1.0,
+        "evidence_efficiency": 0.491
+      },
+      "spreads_exact": {
+        "required_evidence_closure": 1.0,
+        "evidence_efficiency": 0.49099999999999994
+      },
+      "notes": []
+    },
+    "infra": {
+      "runs": 0,
+      "run_ids": [],
+      "by_profile": {
+        "vanilla": [],
+        "enhanced_single": [],
+        "full_multi": []
+      }
+    }
+  },
+  "rows": [
+    {
+      "run_id": "vanilla-c5-r1",
+      "case_key": "C5",
+      "profile": "vanilla",
+      "rep": 1,
+      "outcome": "completed",
+      "infra_kind": null,
+      "report_status": "CONFIRMED",
+      "reported_root_cause": "DNS_RESOLUTION_FAILURE",
+      "task_success": 1,
+      "root_cause_correct": 1,
+      "required_evidence_closure": 1,
+      "required_evidence_coverage": 1.0,
+      "evidence_efficiency": 0.688,
+      "failure_class_v2": null,
+      "agent_errors": [],
+      "cost": {
+        "tokens_per_task": 35385,
+        "input_tokens_per_task": 33317,
+        "output_tokens_per_task": 2068,
+        "llm_calls_per_task": 7,
+        "tool_calls_per_task": 16,
+        "e2e_latency_ms": 8499
+      },
+      "attempts": 1
+    },
+    {
+      "run_id": "enhanced_single-c5-r1",
+      "case_key": "C5",
+      "profile": "enhanced_single",
+      "rep": 1,
+      "outcome": "completed",
+      "infra_kind": null,
+      "report_status": "PROBABLE",
+      "reported_root_cause": "ENDPOINTS_NOT_READY",
+      "task_success": 0,
+      "root_cause_correct": 0,
+      "required_evidence_closure": 0,
+      "required_evidence_coverage": 0.5,
+      "evidence_efficiency": 0.333,
+      "failure_class_v2": "DOMAIN_REQUIRED_EVIDENCE_MISSING",
+      "agent_errors": [],
+      "cost": {
+        "tokens_per_task": 52975,
+        "input_tokens_per_task": 50622,
+        "output_tokens_per_task": 2353,
+        "llm_calls_per_task": 8,
+        "tool_calls_per_task": 15,
+        "e2e_latency_ms": 10718
+      },
+      "attempts": 1
+    },
+    {
+      "run_id": "full_multi-c5-r1",
+      "case_key": "C5",
+      "profile": "full_multi",
+      "rep": 1,
+      "outcome": "completed",
+      "infra_kind": null,
+      "report_status": "PROBABLE",
+      "reported_root_cause": "DNS_RESOLUTION_FAILURE",
+      "task_success": 1,
+      "root_cause_correct": 1,
+      "required_evidence_closure": 1,
+      "required_evidence_coverage": 1.0,
+      "evidence_efficiency": 0.824,
+      "failure_class_v2": null,
+      "agent_errors": [],
+      "cost": {
+        "tokens_per_task": 48457,
+        "input_tokens_per_task": 44221,
+        "output_tokens_per_task": 4236,
+        "llm_calls_per_task": 14,
+        "tool_calls_per_task": 17,
+        "e2e_latency_ms": 20292
+      },
+      "attempts": 1
+    }
+  ]
+}
