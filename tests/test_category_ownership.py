@@ -25,7 +25,6 @@ from svc_pathfinder.tools.backends.fixture import FixtureBackend
 from svc_pathfinder.tools.registry import build_registry
 from tests.test_orchestrator import FIXTURES, provenance, task
 
-
 SELECTOR = FIXTURES / "dev" / "selector_mismatch"
 
 

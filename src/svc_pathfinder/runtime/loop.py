@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import re
+import time
 from typing import Any, Protocol
 
 from pydantic import BaseModel, Field, ValidationError
@@ -53,6 +55,7 @@ class LLMResponse(BaseModel):
     tool_calls: list[LLMToolCall] = Field(default_factory=list)
     input_tokens: int = 0
     output_tokens: int = 0
+    model: str = ""  # model identifier reported by the provider, if any
 
 
 class LLMClient(Protocol):
@@ -126,6 +129,23 @@ def _budget_delta(start: BudgetUsage, end: BudgetUsage) -> BudgetUsage:
         llm_calls=end.llm_calls - start.llm_calls,
         wall_clock_ms=end.wall_clock_ms - start.wall_clock_ms,
     )
+
+
+_HTTP_STATUS_RE = re.compile(r"LLM HTTP (\d{3})")
+
+
+def _elapsed_ms(started: float) -> int:
+    return int((time.perf_counter() - started) * 1000)
+
+
+def _error_kind(exception_name: str) -> str:
+    """Fallback for LLM clients that raise plain exceptions (tests, v1.x)."""
+    return "timeout" if "Timeout" in exception_name else "transport"
+
+
+def _http_status(message: str) -> int | None:
+    match = _HTTP_STATUS_RE.search(message)
+    return int(match.group(1)) if match else None
 
 
 class AgentLoop:
@@ -207,6 +227,7 @@ class AgentLoop:
         final: SpecialistFinal | None = None
         error: str | None = None
         snapshots = 0
+        response_models: set[str] = set()
         force_final = False
         repair_attempts = 0
 
@@ -224,6 +245,9 @@ class AgentLoop:
         for step in range(max_steps):
             if budget.exhausted_reason():
                 error = budget.exhausted_reason()
+                self.session.append(
+                    "error", spec.name, {"error": error, "error_kind": "budget"}
+                )
                 break
             budget.note_step()
             steps_taken += 1
@@ -263,12 +287,29 @@ class AgentLoop:
             )
             tool_choice = "none" if force_final or step == max_steps - 1 else "auto"
             tools = self.registry.schemas(spec.allowed_tools) if tool_choice == "auto" else []
+            call_started = time.perf_counter()
             try:
                 response = await self.llm.complete(bundle.messages, tools, tool_choice)
             except Exception as exc:  # noqa: BLE001 - LLM failures become run errors
                 error = f"LLM_ERROR: {type(exc).__name__}: {exc}"
-                self.session.append("error", spec.name, {"error": error})
+                # Structured copy of the error string: the runner tells provider
+                # failures (timeout/connection/http status) from anything else.
+                self.session.append(
+                    "error",
+                    spec.name,
+                    {
+                        "error": error,
+                        "error_kind": getattr(exc, "kind", None)
+                        or _error_kind(type(exc).__name__),
+                        "http_status": getattr(exc, "http_status", None)
+                        or _http_status(str(exc)),
+                        "latency_ms": _elapsed_ms(call_started),
+                    },
+                )
                 break
+            call_latency_ms = _elapsed_ms(call_started)
+            if response.model:
+                response_models.add(response.model)
 
             budget.note_llm_call(
                 response.input_tokens
@@ -278,7 +319,11 @@ class AgentLoop:
             self.session.append(
                 "llm_call",
                 spec.name,
-                {"step": step, "tool_calls": [c.name for c in response.tool_calls]},
+                {
+                    "step": step,
+                    "tool_calls": [c.name for c in response.tool_calls],
+                    "latency_ms": call_latency_ms,
+                },
             )
 
             if not response.tool_calls:
@@ -306,7 +351,11 @@ class AgentLoop:
                         )
                         continue
                     error = f"MODEL_OUTPUT_INVALID: {exc}"
-                    self.session.append("error", spec.name, {"error": error})
+                    self.session.append(
+                        "error",
+                        spec.name,
+                        {"error": error, "error_kind": "model_output"},
+                    )
                     break
 
             history.append(
@@ -377,6 +426,11 @@ class AgentLoop:
                 "STEP_BUDGET_EXHAUSTED"
                 if steps_taken >= max_steps
                 else "NO_FINAL_ANSWER"
+            )
+            self.session.append(
+                "error",
+                spec.name,
+                {"error": error, "error_kind": "budget" if steps_taken else "no_final"},
             )
 
         findings: list[Finding] = []
@@ -480,6 +534,7 @@ class AgentLoop:
                 "context_snapshots": snapshots,
                 "cited_evidence_ids": cited_evidence_ids,
                 "handoff_evidence_used": handoff_evidence_used,
+                "response_models": sorted(response_models),
                 "budget_used": result_budget.model_dump(),
             },
             evidence_ids=store.ids(),
