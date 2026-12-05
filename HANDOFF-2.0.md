@@ -156,9 +156,10 @@ Evidence Efficiency max-min < 0.05
 ## 9. 下一步顺序
 
 1. 第一批测量修正合入 main（已完成）。
-2. **dry run**：pilot C5 × 3 Profiles，3 runs，用 Stage 1 runner（`--case C5 --reps 1`，180s、预检、失败策略与正式运行一致），新目录，不覆盖 `dry-run-v2`；只提交 grade/manifest/summary。`eval/dry_run.py` 是 2026-12-04 的旧工具（90s、默认覆盖 `dry-run-v2`），不再使用。
-3. **18 次 smoke**：6 pilot × 3 Profiles × 1，用 Stage 1 runner；只检查接线，**不叫 baseline**，产物留本地。
-4. 与用户讨论 smoke 结果（特别是严格引用下各 Profile 的 closure），**之后才谈** Stage 1 72 runs。
+2. **dry run**（已完成）：`eval/replay/dry-run-v2.1/`，pilot C5 × 3 Profiles，用 Stage 1 runner；3/3 completed，接线检查全过。
+3. **18 次 smoke**（已完成）：`eval/replay/smoke-18-v2.1/`，6 pilot × 3 Profiles × 1；18/18 completed，接线检查全过；**不是 baseline**。
+4. **待用户决定**：严格引用下 closure 的口径（`docs/EVALUATION_V2_DESIGN.md` §4.7）。smoke 里三 Profile 的严格 closure 是
+   0.167 / 0.333 / 0.333；`full_multi` 的缺失全是“别的 Specialist 取到、但无人引用”的 `log`。**决定之前不启动** Stage 1 72 runs。
 5. Stage 1 正式：72 唯一 runs；根据结果决定 B–F 消融；Stage 1b 仅在阈值触发。
 6. Langfuse 不接（用户明确要求）。
 

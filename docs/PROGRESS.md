@@ -43,9 +43,10 @@ $ .venv/bin/python -m pytest -q
 | DNS 可达性（指标有效性 blocker） | done | `net_get_dns_config` kind → `dns`；Vanilla 在 DNS 案例上的 closure 上限从 5/8 恢复到可达；Runner 预检可达性矩阵，`UNREACHABLE` 不开跑 |
 | Enhanced Single Prompt 对等 | done | `specialists/single_agent.py`；Vanilla sha256 不变；`eval/v2/prompt_hashes.json`；`tests/test_prompt_parity.py` |
 | Stage 1 runner | done | `eval/stage1.py`：失败策略、熔断、脏树、续跑守卫、顺序轮转、本地 badcase、重试成本；`tests/test_stage1.py` |
-| dry run（新口径） | pending | 合入 main 后跑 C5 × 3 Profiles，新目录 |
-| 18 次 smoke | pending | 6 pilot × 3 Profiles × 1；接线检查，不叫 baseline |
-| Stage 1 72 runs | **not started** | 需全量测试 + dry run + smoke 通过并与用户讨论 |
+| dry run（新口径） | done | `eval/replay/dry-run-v2.1/`：C5 × 3 Profiles，3/3 completed，接线检查全过；Vanilla 用 `net_get_dns_config` 的 `dns` 证据闭合 |
+| 18 次 smoke | done | `eval/replay/smoke-18-v2.1/`：6 pilot × 3 Profiles × 1，18/18 completed，接线检查全过；不是 baseline |
+| 严格引用下的 closure 口径 | **待用户决定** | smoke 里三 Profile 的严格 closure 为 0.167 / 0.333 / 0.333；`docs/EVALUATION_V2_DESIGN.md` §4.7 |
+| Stage 1 72 runs | **not started** | 等 §4.7 的口径决定 |
 
 ## Runtime fixes applied after the first real runs
 

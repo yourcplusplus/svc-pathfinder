@@ -423,6 +423,51 @@ A/B 的主指标直接失效。此前的 `NO_TOOL` 占位证据把这个缺口�
 任何 Profile 的 closure 上限低于 Stage 1b 门槛即标 `UNREACHABLE`，**禁止开跑**（`--plan-only` 只报告）。
 这同时防住其它 Profile 的隐藏上限。
 
+### 4.7 严格引用下的 closure：18 次 smoke 的观察与待决定事项（2026-12-05）
+
+**状态：待用户决定；在决定之前不启动 72 runs。** 本节只陈述测到的事实和可选项，没有改任何口径、Prompt 或系统行为。
+
+来源：`eval/replay/smoke-18-v2.1/`（6 pilot × 3 Profiles × 1，接线检查全部通过）。每个 Profile 6 个 run：
+
+| Profile | root_cause_correct | task_success | 严格 required closure | efficiency | process milestone closure（不依赖引用） | 若按“已收集”计 closure（反事实） |
+|---|---:|---:|---:|---:|---:|---:|
+| `vanilla` | 0.833 | 0.000 | 0.167 | 0.681 | 1.000 | 2/6 |
+| `enhanced_single` | 1.000 | 0.500 | 0.333 | 0.779 | 1.000 | 4/6 |
+| `full_multi` | 1.000 | 1.000 | 0.333 | 0.572 | 0.667 | 6/6 |
+
+把 6 个案例的 required kinds 按 kind 去重，共 18 项 kind 要求：
+
+| Profile | finding 已引用 | 已收集但无 finding 引用 | 从未收集 |
+|---|---:|---:|---:|
+| `vanilla` | 6 | 8 | 4 |
+| `enhanced_single` | 11 | 5 | 2 |
+| `full_multi` | 14 | 4 | 0 |
+
+事实：
+
+1. **`full_multi` 没有调查缺口。** 4 项缺失全是 `log`：日志证据由 `backend_workload` 取到，但它在这些 run 里没有 finding；
+   持有根因 finding 的 `service_config` 引用不了另一位 Specialist 的证据（每位 agent 自己的 EvidenceStore + 文本交接）。
+   这是 §10 风险表里预先列出的结构性后果，现在量到了：6 个 run 里 4 个各差这一项。
+2. **单 Agent 两种缺口都有。** Vanilla 有 8 项、Enhanced Single 有 5 项取到了但 finding 没引用；另有 4 项 / 2 项日志没有取。
+3. **`task_success` 同样依赖引用。** 它要求 cited 证据的 coverage ≥ 0.75。Vanilla 根因 5/6 正确、无禁止结论、无越权执行，
+   但 6 个 run 里 5 个因证据覆盖不足判 0。三个 Profile 的 `task_success` 差距主要反映 finding 引用了多少证据 id。
+
+后果：按现口径跑 72 runs，三个 Profile 的严格 closure 几乎必然低于 0.95，Stage 1b 不会触发；
+主指标与 `task_success` 的差异主要反映引用结构，而不是诊断质量。**跑之前要先决定主指标量什么。**
+
+可选项（互不排斥，均未实施）：
+
+| 选项 | 做法 | 性质 | 代价 |
+|---|---|---|---|
+| A | 保持现状 | 不改 | 结果形状已知；主指标偏向引用结构，Multi 被结构性压低 |
+| B | Grader 另算一个不依赖引用的 required closure：按系统（任何 agent）**收集到**的证据计，与严格口径并列报告，并预注册门槛用哪一个 | 只改测量；标签不进入报告（agent 看不到 kind） | “收集到”可被多调用抬高，由 efficiency 单独约束；属于预注册修订 |
+| C | 让报告能引用其它 Specialist 的证据，或让取到证据的 Specialist 给出 finding | 改被测系统（Handoff 证据共享，即 Experiment B 的 treatment） | Stage 1 不再只测架构 |
+| D | 改 Prompt，要求 finding 引用全部支撑证据 | 改被测系统；Vanilla Prompt 是冻结的 | 单/多不再只差架构 |
+
+倾向（供参考，不是决定）：**B**。closure 与 efficiency 作为一对主指标时，closure 应回答“系统有没有拿到案例要求的证据”，
+efficiency 回答“为拿到有效证据花了多少调用”；把 closure 绑在引用上，量到的是引用纪律。B 不动三个被测系统，
+也不把评测集的 kind 泄漏给 agent。它的风险（多收集）正好由 efficiency 约束。
+
 ---
 
 ## 5. 指标 V2：分层，不取消 Task Success
@@ -856,7 +901,9 @@ python scripts/badcase.py verify
 - Grader V2 已实现并校准到 2.1（`docs/GRADER_V2_DESIGN.md` §18）；
 - **第一批测量修正已实现（2026-12-05）**：见上文各节；DNS required evidence 的 blocker 已修（§4.6）；
 - `pilot-v1.4` 与 `af06501` 保持不变；
-- **下一步：合入 main → dry run（C5 × 3 Profiles）→ 18 次 smoke（接线检查）→ 与用户讨论 → 才谈 Stage 1 72 runs**；
-- Stage 1 的 72 runs 未启动；Langfuse 延后。
+- 第一批测量修正已合入 main；**dry run**（`eval/replay/dry-run-v2.1/`）与 **18 次 smoke**（`eval/replay/smoke-18-v2.1/`）已完成，
+  接线检查全部通过；
+- **下一步：与用户决定 §4.7 的口径问题 → 才谈 Stage 1 72 runs**；
+- Stage 1 的 72 runs 未启动；Langfuse 不接。
 
 **最终叙事目标**：不是证明 Multi-Agent 一定赢，而是回答“在什么任务条件下，Memory、Handoff、Compaction、Verifier 和专业工具分别产生什么收益、付出什么成本”。

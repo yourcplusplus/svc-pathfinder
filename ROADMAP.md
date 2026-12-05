@@ -82,9 +82,14 @@ polish (P1/P2 below) is **not** complete; optional Phases 5–6 are not counted.
      dirty-tree and resume guards; wall clock 180 s for Stage 1;
    - design: `docs/EVALUATION_V2_DESIGN.md` (batch-1 record, §4.6, §6.2),
      `docs/GRADER_V2_DESIGN.md` §18.
-   - **Next:** merge to main → dry run (C5 × 3 profiles) → 18-run smoke (wiring
-     check only, not a baseline) → discuss with the user → only then Stage 1
-     72 runs.
+   - merged to main; dry run (`eval/replay/dry-run-v2.1/`) and the 18-run
+     smoke (`eval/replay/smoke-18-v2.1/`, wiring check only, not a baseline)
+     pass every wiring check: 18/18 completed, no INFRA, no retry.
+   - **Open before Stage 1 (user decision, `docs/EVALUATION_V2_DESIGN.md`
+     §4.7):** under strict citation the required closure is 0.167 / 0.333 /
+     0.333 on the smoke. For `full_multi` every miss is evidence another
+     specialist collected but no finding cites. The 72 runs do not start
+     until it is decided what the primary metric measures.
 6. P2 runtime: explicit tool_call/decision/compaction trace events,
    Compaction Retention metric, LLM triage/plan, parallel specialist fan-out.
 7. Optional Phase 5 ReflectRAG, Phase 6 Kind.

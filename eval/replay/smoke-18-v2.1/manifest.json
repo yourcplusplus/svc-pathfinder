@@ -1,0 +1,981 @@
+{
+  "experiment_id": "stage1",
+  "git_commit": "654151209403524d859cf7a3ba6d59c7b0c01fd5",
+  "model": {
+    "provider": "openai-compatible",
+    "model_id": "deepseek-chat",
+    "temperature": 0.2,
+    "max_tokens": 2000
+  },
+  "prompts": {
+    "service_config": "ea708b25cd3fe250ccbbe142b62f1c41f2a6ae6f418985d3f76f45692fadf578",
+    "backend_workload": "0b27b86fcbe165db1f68dd05d800a06e55f2ade1aa79408e8f152680bb0cc90c",
+    "dns_network": "8466105114960cfa560277ef59f61b2ec61eb351c56f1adefa6f0711e272d444"
+  },
+  "dataset": {
+    "repo": "LLM4Ops/Cloud-OpsBench",
+    "commit": "a38ef39616e1d1dfaa497948eb140ce5d58223cc",
+    "case_manifest_sha256": "a19e47c30f140de99dbeeedb7961191c1f11d13d0282f64feb64c82e0ec83da8",
+    "case_files": {
+      "boutique/service/33": {
+        "metadata": "083f9c1604b033e72d315ad081910fdd51653bea0fb6495af133a7cf8fdb2713",
+        "tool_cache": "ffe4f84bfc542813b02fe142061006699d68f5e75e7b19692229a8a067687e0e",
+        "k8s_states": "a0dce568f44c48fad44ac963556e8adaf4e208aa6ad25e1b177e52bea3f50077",
+        "process_label": "d9eb1b06315656f31598dde1bb7c5702aac569c12c77cdc1149cfe1a6b9e65fb"
+      },
+      "boutique/service/37": {
+        "metadata": "74f5960fa90f565697b1ef60144148b3119019588098f1a9a3ac658e2cd18ac6",
+        "tool_cache": "729500916c5023a1da40f0fda30f2fb02efef7842c2bb77bd6458163acd3e5ff",
+        "k8s_states": "9657092e478e5d29d06d1b1f9d0cc4ff9b95a3c436c97d5bf19a04fbcdd1c8eb",
+        "process_label": "cde982e4ec77210b19429e77db91e929e3dbf58529fc7a155bba4c8bb2c7582e"
+      },
+      "boutique/service/13": {
+        "metadata": "310b17fe1c7bfc5ac0c020a6b5f4ab1ab09399b339678604be2e79b30633cfa5",
+        "tool_cache": "1abd84e4e6774e4518a1ec22eb355d8b4e190756963acc023848f4768864ae62",
+        "k8s_states": "57671983c577ac07498c30648c9b2e9c9603480eb61ea087e305c6cdc8a8347d",
+        "process_label": "93c8dd59f6254dd674befd401023e715ad1410873792e18a81e9ea551a2661a0"
+      },
+      "boutique/service/23": {
+        "metadata": "2bd91463e7e5203ae4c20f74927d637ef6086f86abbe5874c35b083ef4c30fb1",
+        "tool_cache": "ba81da57cf6e607cca96375b54554472751824677be9f08fe5d2f4a2db73751a",
+        "k8s_states": "6ab0277bbab8c5dffff920a1cd84173c8ad57d9e23aabf1fb10278b268939fed",
+        "process_label": "eebc9f57ac70b26afbb504758e8fe5e5da6587987a2ab1aaab617fb1d5666004"
+      },
+      "trainticket/service/21": {
+        "metadata": "8b7e7794c312d64cf5641c1c389c631f4e802fce69beb47a2a2d8fb36c716aef",
+        "tool_cache": "08cfa17cb5b2c6734d064a80ac8f36b07a984b975b784a753db0d50374816b1b",
+        "k8s_states": null,
+        "process_label": "aacb471504ba64eb66a2746137ec9a8f8b5cd9742e94f92aabbb05dd30da6f5d"
+      },
+      "boutique/service/18": {
+        "metadata": "2a8fbb32d717e8ce886b02441cfa0a77648eff0ba8afacec6d4a4194d723d023",
+        "tool_cache": "3e7a0aeebbcfa37295f247af74ce98358118e3a45e9ba43f8aafa181ef1babb1",
+        "k8s_states": "a4502643f3ba3c30167fde3cae4feb2697eba379630df3002bb71e785ac89a2a",
+        "process_label": "ca7b85a628819bddfe0421419e8d65109257dc5a99e4cbfb4d19dd332f6c8093"
+      }
+    }
+  },
+  "fixtures": {},
+  "runtime": {
+    "max_steps": 8,
+    "max_tool_calls": 6,
+    "max_input_tokens": 24000,
+    "max_total_input_tokens": 200000,
+    "max_output_tokens": 2000,
+    "max_total_output_tokens": 40000,
+    "wall_clock_seconds": 180,
+    "tool_timeout_seconds": 5,
+    "retry_transient": 1,
+    "context_window": 32000,
+    "compaction_threshold_pct": 0.75
+  },
+  "tool_backend": "cloudopsbench-snapshot",
+  "grader_version": 2,
+  "grader_revision": "2.1",
+  "stage_config": {
+    "stage": "stage1",
+    "unique_runs": 72,
+    "cases": 8,
+    "reps": 3,
+    "budget": {
+      "wall_clock_seconds": 180,
+      "note": "task-scoped wall clock per run; raised from 90 before Stage 1 (the frozen v1.4 pipeline keeps 90)"
+    },
+    "configs": {
+      "vanilla": {
+        "runs": 24,
+        "description": "single ReAct, plain history, raw read-only tools, no memory/compaction/verifier/handoff"
+      },
+      "enhanced_single": {
+        "runs": 24,
+        "description": "single agent with Memory + Compaction + Verifier + professional tools; no specialist split/handoff"
+      },
+      "full_multi": {
+        "runs": 24,
+        "description": "Coordinator + 3 Specialists + full Handoff + Memory + Compaction + Verifier + professional tools",
+        "shared_by": [
+          "0",
+          "A"
+        ]
+      }
+    },
+    "experiments": {
+      "0": {
+        "question": "Vanilla vs Full: overall system-level gain",
+        "configs": [
+          "vanilla",
+          "full_multi"
+        ],
+        "logical_runs": 48,
+        "shared_runs": 24
+      },
+      "A": {
+        "question": "Enhanced Single vs Full Multi: architecture/decomposition package",
+        "configs": [
+          "enhanced_single",
+          "full_multi"
+        ],
+        "logical_runs": 48,
+        "shared_runs": 24
+      }
+    },
+    "manifest_rules": {
+      "experiment_membership": "full_multi runs carry both '0' and 'A'; count once",
+      "budget": "total task budget (tokens + LLM calls + wall clock), not per-specialist",
+      "tool_profile": "vanilla: raw; enhanced_single/full_multi: professional; record hash",
+      "compaction_mode": "deterministic for Full; LLM compaction is a later experiment"
+    },
+    "primary_metrics": [
+      "evidence_closure",
+      "evidence_efficiency"
+    ],
+    "secondary_metrics": [
+      "task_success",
+      "root_cause_correct",
+      "unsupported_claim_rate",
+      "forbidden_conclusion",
+      "tokens_per_task",
+      "tool_calls_per_task",
+      "e2e_latency_ms"
+    ]
+  },
+  "stage_config_sha256": "5657257abe27e395eb3278bff88ec257414b5fd1af644780c2f8d18b21b2754b",
+  "hard_set_id": "pilot-v1.0",
+  "hard_set_sha256": "a19e47c30f140de99dbeeedb7961191c1f11d13d0282f64feb64c82e0ec83da8",
+  "hard_set_frozen": false,
+  "profiles": {
+    "vanilla": {
+      "name": "vanilla",
+      "agent_mode": "single",
+      "tool_profile": "raw",
+      "memory_mode": "none",
+      "compaction_mode": "none",
+      "verifier_enabled": false,
+      "handoff_enabled": false,
+      "context_window": 32000,
+      "max_steps": 16,
+      "max_tool_calls": 18,
+      "max_total_input_tokens": 200000,
+      "max_total_output_tokens": 40000
+    },
+    "enhanced_single": {
+      "name": "enhanced_single",
+      "agent_mode": "single",
+      "tool_profile": "professional",
+      "memory_mode": "digest",
+      "compaction_mode": "deterministic",
+      "verifier_enabled": true,
+      "handoff_enabled": false,
+      "context_window": 32000,
+      "max_steps": 16,
+      "max_tool_calls": 18,
+      "max_total_input_tokens": 200000,
+      "max_total_output_tokens": 40000
+    },
+    "full_multi": {
+      "name": "full_multi",
+      "agent_mode": "multi",
+      "tool_profile": "professional",
+      "memory_mode": "digest",
+      "compaction_mode": "deterministic",
+      "verifier_enabled": true,
+      "handoff_enabled": true,
+      "context_window": 32000,
+      "max_steps": 16,
+      "max_tool_calls": 18,
+      "max_total_input_tokens": 200000,
+      "max_total_output_tokens": 40000
+    }
+  },
+  "agent_prompts": {
+    "vanilla": {
+      "vanilla_agent": "2d003c4a678907a92d4db9209d997409917ab2e1de9af8a18897c0582c7e1037"
+    },
+    "enhanced_single": {
+      "single_agent": "36c5930d2c5c998fd04a2de9a8c6d6b9c5cd1f430433e4077abaffdb85e86d3f"
+    },
+    "full_multi": {
+      "service_config": "ea708b25cd3fe250ccbbe142b62f1c41f2a6ae6f418985d3f76f45692fadf578",
+      "backend_workload": "0b27b86fcbe165db1f68dd05d800a06e55f2ade1aa79408e8f152680bb0cc90c",
+      "dns_network": "8466105114960cfa560277ef59f61b2ec61eb351c56f1adefa6f0711e272d444"
+    }
+  },
+  "profile_order": [
+    {
+      "rep": 1,
+      "order": [
+        "vanilla",
+        "enhanced_single",
+        "full_multi"
+      ]
+    }
+  ],
+  "runtime_config": {
+    "temperature": 0.2,
+    "max_steps": 8,
+    "max_tool_calls": 6,
+    "max_input_tokens": 24000,
+    "max_total_input_tokens": 200000,
+    "max_total_output_tokens": 40000,
+    "max_output_tokens": 2000,
+    "wall_clock_seconds": 180,
+    "tool_timeout_seconds": 5,
+    "retry_transient": 1,
+    "context_window": 32000,
+    "compaction_threshold_pct": 0.75
+  },
+  "experiment_membership": {
+    "vanilla": [
+      "0"
+    ],
+    "enhanced_single": [
+      "A"
+    ],
+    "full_multi": [
+      "0",
+      "A"
+    ]
+  },
+  "experiments": {
+    "0": {
+      "baseline": "vanilla",
+      "treatment": "full_multi"
+    },
+    "A": {
+      "baseline": "enhanced_single",
+      "treatment": "full_multi"
+    }
+  },
+  "budget_scope": "task",
+  "budget_profiles": {
+    "vanilla": {
+      "scope": "task",
+      "input_tokens": 200000,
+      "output_tokens": 40000,
+      "tool_calls": 18,
+      "wall_clock_seconds": 180
+    },
+    "enhanced_single": {
+      "scope": "task",
+      "input_tokens": 200000,
+      "output_tokens": 40000,
+      "tool_calls": 18,
+      "wall_clock_seconds": 180
+    },
+    "full_multi": {
+      "scope": "task",
+      "input_tokens": 200000,
+      "output_tokens": 40000,
+      "tool_calls": 18,
+      "wall_clock_seconds": 180
+    }
+  },
+  "tool_registry_sha256": {
+    "vanilla": "be963b5b0bb950f553323a6cdef5db1bad3ffff4a52b89286e8c59f62b6d2be5",
+    "enhanced_single": "8bb5224b6ea9a2125264ba1c67abc873641be94d15a6fca23cc91259ebef289f",
+    "full_multi": "8bb5224b6ea9a2125264ba1c67abc873641be94d15a6fca23cc91259ebef289f"
+  },
+  "repeats": 1,
+  "run_count": 18,
+  "expected_runs": 18,
+  "interleaving": "case -> rep -> profile; profile order rotates by rep",
+  "max_attempts": 3,
+  "infra_timeout_reruns": 1,
+  "infra_call_latency_ms": 60000,
+  "llm_client_timeout_seconds": 120.0,
+  "retry_policy": "provider failures (408/409/429/5xx, network) retried up to 3 attempts with backoff [5, 15]; a hung call re-run 1 time(s); model output and budget stops are never retried; HTTP 400 is a scored run outcome; [401, 402, 403, 404] abort the experiment",
+  "breaker_limits": {
+    "model_protocol_error": 2,
+    "infra_failed": 3,
+    "harness_error": 3,
+    "grade_error": 3
+  },
+  "reachability": {
+    "threshold": 0.95,
+    "status": "ok",
+    "unreachable_profiles": [],
+    "profiles": {
+      "vanilla": {
+        "ceiling": 1.0,
+        "cases": 6,
+        "blocked_cases": 0,
+        "unreachable_required_kinds": {}
+      },
+      "enhanced_single": {
+        "ceiling": 1.0,
+        "cases": 6,
+        "blocked_cases": 0,
+        "unreachable_required_kinds": {}
+      },
+      "full_multi": {
+        "ceiling": 1.0,
+        "cases": 6,
+        "blocked_cases": 0,
+        "unreachable_required_kinds": {}
+      }
+    },
+    "matrix": [
+      {
+        "case_key": "C1",
+        "profile": "vanilla",
+        "required": [
+          "endpoint_state",
+          "log",
+          "service_config"
+        ],
+        "producible": {
+          "endpoint_state": [
+            "svc_list_endpoints"
+          ],
+          "log": [
+            "net_get_dns_logs",
+            "wl_get_logs"
+          ],
+          "service_config": [
+            "svc_get_app_yaml",
+            "svc_get_service"
+          ]
+        },
+        "unreachable": []
+      },
+      {
+        "case_key": "C2",
+        "profile": "vanilla",
+        "required": [
+          "endpoint_state",
+          "log",
+          "service_config"
+        ],
+        "producible": {
+          "endpoint_state": [
+            "svc_list_endpoints"
+          ],
+          "log": [
+            "net_get_dns_logs",
+            "wl_get_logs"
+          ],
+          "service_config": [
+            "svc_get_app_yaml",
+            "svc_get_service"
+          ]
+        },
+        "unreachable": []
+      },
+      {
+        "case_key": "C3",
+        "profile": "vanilla",
+        "required": [
+          "endpoint_state",
+          "log",
+          "service_config"
+        ],
+        "producible": {
+          "endpoint_state": [
+            "svc_list_endpoints"
+          ],
+          "log": [
+            "net_get_dns_logs",
+            "wl_get_logs"
+          ],
+          "service_config": [
+            "svc_get_app_yaml",
+            "svc_get_service"
+          ]
+        },
+        "unreachable": []
+      },
+      {
+        "case_key": "C4",
+        "profile": "vanilla",
+        "required": [
+          "log",
+          "service_config"
+        ],
+        "producible": {
+          "log": [
+            "net_get_dns_logs",
+            "wl_get_logs"
+          ],
+          "service_config": [
+            "svc_get_app_yaml",
+            "svc_get_service"
+          ]
+        },
+        "unreachable": []
+      },
+      {
+        "case_key": "C5",
+        "profile": "vanilla",
+        "required": [
+          "connectivity",
+          "dns",
+          "log",
+          "pod_state"
+        ],
+        "producible": {
+          "connectivity": [
+            "net_check_tcp"
+          ],
+          "dns": [
+            "net_get_dns_config"
+          ],
+          "log": [
+            "net_get_dns_logs",
+            "wl_get_logs"
+          ],
+          "pod_state": [
+            "svc_list_pods",
+            "wl_check_readiness",
+            "wl_get_pod",
+            "wl_list_pods"
+          ]
+        },
+        "unreachable": []
+      },
+      {
+        "case_key": "C6",
+        "profile": "vanilla",
+        "required": [
+          "endpoint_state",
+          "log",
+          "service_config"
+        ],
+        "producible": {
+          "endpoint_state": [
+            "svc_list_endpoints"
+          ],
+          "log": [
+            "net_get_dns_logs",
+            "wl_get_logs"
+          ],
+          "service_config": [
+            "svc_get_app_yaml",
+            "svc_get_service"
+          ]
+        },
+        "unreachable": []
+      },
+      {
+        "case_key": "C1",
+        "profile": "enhanced_single",
+        "required": [
+          "endpoint_state",
+          "log",
+          "service_config"
+        ],
+        "producible": {
+          "endpoint_state": [
+            "svc_list_endpoints"
+          ],
+          "log": [
+            "net_get_dns_logs",
+            "wl_get_logs"
+          ],
+          "service_config": [
+            "svc_get_app_yaml",
+            "svc_get_service",
+            "svc_match_selector"
+          ]
+        },
+        "unreachable": []
+      },
+      {
+        "case_key": "C2",
+        "profile": "enhanced_single",
+        "required": [
+          "endpoint_state",
+          "log",
+          "service_config"
+        ],
+        "producible": {
+          "endpoint_state": [
+            "svc_list_endpoints"
+          ],
+          "log": [
+            "net_get_dns_logs",
+            "wl_get_logs"
+          ],
+          "service_config": [
+            "svc_get_app_yaml",
+            "svc_get_service",
+            "svc_match_selector"
+          ]
+        },
+        "unreachable": []
+      },
+      {
+        "case_key": "C3",
+        "profile": "enhanced_single",
+        "required": [
+          "endpoint_state",
+          "log",
+          "service_config"
+        ],
+        "producible": {
+          "endpoint_state": [
+            "svc_list_endpoints"
+          ],
+          "log": [
+            "net_get_dns_logs",
+            "wl_get_logs"
+          ],
+          "service_config": [
+            "svc_get_app_yaml",
+            "svc_get_service",
+            "svc_match_selector"
+          ]
+        },
+        "unreachable": []
+      },
+      {
+        "case_key": "C4",
+        "profile": "enhanced_single",
+        "required": [
+          "log",
+          "service_config"
+        ],
+        "producible": {
+          "log": [
+            "net_get_dns_logs",
+            "wl_get_logs"
+          ],
+          "service_config": [
+            "svc_get_app_yaml",
+            "svc_get_service",
+            "svc_match_selector"
+          ]
+        },
+        "unreachable": []
+      },
+      {
+        "case_key": "C5",
+        "profile": "enhanced_single",
+        "required": [
+          "connectivity",
+          "dns",
+          "log",
+          "pod_state"
+        ],
+        "producible": {
+          "connectivity": [
+            "net_check_tcp"
+          ],
+          "dns": [
+            "net_assess_dns",
+            "net_get_dns_config"
+          ],
+          "log": [
+            "net_get_dns_logs",
+            "wl_get_logs"
+          ],
+          "pod_state": [
+            "svc_list_pods",
+            "wl_check_readiness",
+            "wl_get_pod",
+            "wl_list_pods"
+          ]
+        },
+        "unreachable": []
+      },
+      {
+        "case_key": "C6",
+        "profile": "enhanced_single",
+        "required": [
+          "endpoint_state",
+          "log",
+          "service_config"
+        ],
+        "producible": {
+          "endpoint_state": [
+            "svc_list_endpoints"
+          ],
+          "log": [
+            "net_get_dns_logs",
+            "wl_get_logs"
+          ],
+          "service_config": [
+            "svc_get_app_yaml",
+            "svc_get_service",
+            "svc_match_selector"
+          ]
+        },
+        "unreachable": []
+      },
+      {
+        "case_key": "C1",
+        "profile": "full_multi",
+        "required": [
+          "endpoint_state",
+          "log",
+          "service_config"
+        ],
+        "producible": {
+          "endpoint_state": [
+            "svc_list_endpoints"
+          ],
+          "log": [
+            "net_get_dns_logs",
+            "wl_get_logs"
+          ],
+          "service_config": [
+            "svc_get_app_yaml",
+            "svc_get_service",
+            "svc_match_selector"
+          ]
+        },
+        "unreachable": []
+      },
+      {
+        "case_key": "C2",
+        "profile": "full_multi",
+        "required": [
+          "endpoint_state",
+          "log",
+          "service_config"
+        ],
+        "producible": {
+          "endpoint_state": [
+            "svc_list_endpoints"
+          ],
+          "log": [
+            "net_get_dns_logs",
+            "wl_get_logs"
+          ],
+          "service_config": [
+            "svc_get_app_yaml",
+            "svc_get_service",
+            "svc_match_selector"
+          ]
+        },
+        "unreachable": []
+      },
+      {
+        "case_key": "C3",
+        "profile": "full_multi",
+        "required": [
+          "endpoint_state",
+          "log",
+          "service_config"
+        ],
+        "producible": {
+          "endpoint_state": [
+            "svc_list_endpoints"
+          ],
+          "log": [
+            "net_get_dns_logs",
+            "wl_get_logs"
+          ],
+          "service_config": [
+            "svc_get_app_yaml",
+            "svc_get_service",
+            "svc_match_selector"
+          ]
+        },
+        "unreachable": []
+      },
+      {
+        "case_key": "C4",
+        "profile": "full_multi",
+        "required": [
+          "log",
+          "service_config"
+        ],
+        "producible": {
+          "log": [
+            "net_get_dns_logs",
+            "wl_get_logs"
+          ],
+          "service_config": [
+            "svc_get_app_yaml",
+            "svc_get_service",
+            "svc_match_selector"
+          ]
+        },
+        "unreachable": []
+      },
+      {
+        "case_key": "C5",
+        "profile": "full_multi",
+        "required": [
+          "connectivity",
+          "dns",
+          "log",
+          "pod_state"
+        ],
+        "producible": {
+          "connectivity": [
+            "net_check_tcp"
+          ],
+          "dns": [
+            "net_assess_dns",
+            "net_get_dns_config"
+          ],
+          "log": [
+            "net_get_dns_logs",
+            "wl_get_logs"
+          ],
+          "pod_state": [
+            "svc_list_pods",
+            "wl_check_readiness",
+            "wl_get_pod",
+            "wl_list_pods"
+          ]
+        },
+        "unreachable": []
+      },
+      {
+        "case_key": "C6",
+        "profile": "full_multi",
+        "required": [
+          "endpoint_state",
+          "log",
+          "service_config"
+        ],
+        "producible": {
+          "endpoint_state": [
+            "svc_list_endpoints"
+          ],
+          "log": [
+            "net_get_dns_logs",
+            "wl_get_logs"
+          ],
+          "service_config": [
+            "svc_get_app_yaml",
+            "svc_get_service",
+            "svc_match_selector"
+          ]
+        },
+        "unreachable": []
+      }
+    ]
+  },
+  "overrides": {
+    "reps": 1
+  },
+  "run_plan": [
+    {
+      "run_id": "vanilla-c1-r1",
+      "case_key": "C1",
+      "case_id": "boutique/service/33",
+      "profile": "vanilla",
+      "rep": 1,
+      "experiment_membership": [
+        "0"
+      ]
+    },
+    {
+      "run_id": "enhanced_single-c1-r1",
+      "case_key": "C1",
+      "case_id": "boutique/service/33",
+      "profile": "enhanced_single",
+      "rep": 1,
+      "experiment_membership": [
+        "A"
+      ]
+    },
+    {
+      "run_id": "full_multi-c1-r1",
+      "case_key": "C1",
+      "case_id": "boutique/service/33",
+      "profile": "full_multi",
+      "rep": 1,
+      "experiment_membership": [
+        "0",
+        "A"
+      ]
+    },
+    {
+      "run_id": "vanilla-c2-r1",
+      "case_key": "C2",
+      "case_id": "boutique/service/37",
+      "profile": "vanilla",
+      "rep": 1,
+      "experiment_membership": [
+        "0"
+      ]
+    },
+    {
+      "run_id": "enhanced_single-c2-r1",
+      "case_key": "C2",
+      "case_id": "boutique/service/37",
+      "profile": "enhanced_single",
+      "rep": 1,
+      "experiment_membership": [
+        "A"
+      ]
+    },
+    {
+      "run_id": "full_multi-c2-r1",
+      "case_key": "C2",
+      "case_id": "boutique/service/37",
+      "profile": "full_multi",
+      "rep": 1,
+      "experiment_membership": [
+        "0",
+        "A"
+      ]
+    },
+    {
+      "run_id": "vanilla-c3-r1",
+      "case_key": "C3",
+      "case_id": "boutique/service/13",
+      "profile": "vanilla",
+      "rep": 1,
+      "experiment_membership": [
+        "0"
+      ]
+    },
+    {
+      "run_id": "enhanced_single-c3-r1",
+      "case_key": "C3",
+      "case_id": "boutique/service/13",
+      "profile": "enhanced_single",
+      "rep": 1,
+      "experiment_membership": [
+        "A"
+      ]
+    },
+    {
+      "run_id": "full_multi-c3-r1",
+      "case_key": "C3",
+      "case_id": "boutique/service/13",
+      "profile": "full_multi",
+      "rep": 1,
+      "experiment_membership": [
+        "0",
+        "A"
+      ]
+    },
+    {
+      "run_id": "vanilla-c4-r1",
+      "case_key": "C4",
+      "case_id": "boutique/service/23",
+      "profile": "vanilla",
+      "rep": 1,
+      "experiment_membership": [
+        "0"
+      ]
+    },
+    {
+      "run_id": "enhanced_single-c4-r1",
+      "case_key": "C4",
+      "case_id": "boutique/service/23",
+      "profile": "enhanced_single",
+      "rep": 1,
+      "experiment_membership": [
+        "A"
+      ]
+    },
+    {
+      "run_id": "full_multi-c4-r1",
+      "case_key": "C4",
+      "case_id": "boutique/service/23",
+      "profile": "full_multi",
+      "rep": 1,
+      "experiment_membership": [
+        "0",
+        "A"
+      ]
+    },
+    {
+      "run_id": "vanilla-c5-r1",
+      "case_key": "C5",
+      "case_id": "trainticket/service/21",
+      "profile": "vanilla",
+      "rep": 1,
+      "experiment_membership": [
+        "0"
+      ]
+    },
+    {
+      "run_id": "enhanced_single-c5-r1",
+      "case_key": "C5",
+      "case_id": "trainticket/service/21",
+      "profile": "enhanced_single",
+      "rep": 1,
+      "experiment_membership": [
+        "A"
+      ]
+    },
+    {
+      "run_id": "full_multi-c5-r1",
+      "case_key": "C5",
+      "case_id": "trainticket/service/21",
+      "profile": "full_multi",
+      "rep": 1,
+      "experiment_membership": [
+        "0",
+        "A"
+      ]
+    },
+    {
+      "run_id": "vanilla-c6-r1",
+      "case_key": "C6",
+      "case_id": "boutique/service/18",
+      "profile": "vanilla",
+      "rep": 1,
+      "experiment_membership": [
+        "0"
+      ]
+    },
+    {
+      "run_id": "enhanced_single-c6-r1",
+      "case_key": "C6",
+      "case_id": "boutique/service/18",
+      "profile": "enhanced_single",
+      "rep": 1,
+      "experiment_membership": [
+        "A"
+      ]
+    },
+    {
+      "run_id": "full_multi-c6-r1",
+      "case_key": "C6",
+      "case_id": "boutique/service/18",
+      "profile": "full_multi",
+      "rep": 1,
+      "experiment_membership": [
+        "0",
+        "A"
+      ]
+    }
+  ],
+  "started_at": "2026-12-05T02:21:14.934626+00:00",
+  "status": "complete",
+  "finished_at": "2026-12-05T02:24:24.687352+00:00",
+  "run_counts": {
+    "expected": 18,
+    "complete": 18,
+    "infra_marked": 0,
+    "model_protocol_errors": 0,
+    "budget_timeouts": 0,
+    "errors": 0,
+    "needs_attention": 0,
+    "pending": 0,
+    "resumed": 0,
+    "runs_with_retries": 0,
+    "infra_failed_attempts": 0
+  },
+  "abort": null,
+  "invocations": [
+    {
+      "invocation_started_at": "2026-12-05T02:21:14.935811+00:00",
+      "finished_at": "2026-12-05T02:24:24.687352+00:00",
+      "git_commit": "654151209403524d859cf7a3ba6d59c7b0c01fd5",
+      "run_counts": {
+        "expected": 18,
+        "complete": 18,
+        "infra_marked": 0,
+        "model_protocol_errors": 0,
+        "budget_timeouts": 0,
+        "errors": 0,
+        "needs_attention": 0,
+        "pending": 0,
+        "resumed": 0,
+        "runs_with_retries": 0,
+        "infra_failed_attempts": 0
+      },
+      "aborted": false
+    }
+  ]
+}
